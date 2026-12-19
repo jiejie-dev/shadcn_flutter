@@ -247,6 +247,9 @@ class ControlledDatePicker extends StatelessWidget
 /// Provides a date selection interface with calendar view in either
 /// popover or dialog mode.
 class DatePicker extends StatelessWidget {
+  /// Optional padding density for the trigger. Does not change the editor.
+  final ButtonDensity? density;
+
   /// The currently selected date value.
   final DateTime? value;
 
@@ -287,6 +290,7 @@ class DatePicker extends StatelessWidget {
   const DatePicker({
     super.key,
     required this.value,
+    this.density,
     this.onChanged,
     this.placeholder,
     this.mode,
@@ -335,6 +339,7 @@ class DatePicker extends StatelessWidget {
       defaultValue: CalendarViewType.date,
     );
     return ObjectFormField(
+      density: density,
       dialogTitle: dialogTitle,
       enabled: enabled,
       popoverAlignment: resolvedAlignment,

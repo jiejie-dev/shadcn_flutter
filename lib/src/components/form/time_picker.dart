@@ -270,6 +270,9 @@ class ControlledTimePicker extends StatelessWidget
 /// Provides time selection interface with hours, minutes, and optional
 /// seconds in either popover or dialog mode.
 class TimePicker extends StatelessWidget {
+  /// Optional padding density for the trigger. Does not change the editor.
+  final ButtonDensity? density;
+
   /// The currently selected time value.
   final TimeOfDay? value;
 
@@ -307,6 +310,7 @@ class TimePicker extends StatelessWidget {
   const TimePicker({
     super.key,
     required this.value,
+    this.density,
     this.onChanged,
     this.mode = PromptMode.dialog,
     this.placeholder,
@@ -328,6 +332,7 @@ class TimePicker extends StatelessWidget {
         MediaQuery.of(context).alwaysUse24HourFormat;
     final bool showSeconds = compTheme?.showSeconds ?? this.showSeconds;
     return ObjectFormField(
+      density: density,
       value: value,
       placeholder: placeholder ?? Text(localizations.placeholderTimePicker),
       onChanged: onChanged,
