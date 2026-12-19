@@ -38,8 +38,12 @@ void main() {
     final hover = fill({WidgetState.hovered});
     final pressed = fill({WidgetState.pressed, WidgetState.hovered});
     final disabled = fill({WidgetState.disabled, WidgetState.hovered});
-    expect(normal.a, greaterThan(hover.a));
-    expect(hover.a, greaterThan(pressed.a));
+    expect({normal, hover, pressed}, hasLength(3));
+    for (final color in [normal, hover, pressed]) {
+      expect(color.a, 1);
+      expect(colorContrast(color, Theme.of(context).colorScheme.primaryForeground),
+          greaterThanOrEqualTo(4.5));
+    }
     expect(disabled, Theme.of(context).colorScheme.muted);
   });
 

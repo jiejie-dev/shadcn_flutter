@@ -152,6 +152,7 @@ export 'src/icons/lucide_icons.dart';
 export 'src/icons/radix_icons.dart';
 export 'src/shadcn_app.dart';
 export 'src/theme/color_scheme.dart';
+export 'src/theme/interaction_colors.dart';
 export 'src/theme/generated_colors.dart';
 export 'src/theme/generated_themes.dart';
 export 'src/theme/legacy_generated_themes.dart';

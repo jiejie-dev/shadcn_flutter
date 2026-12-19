@@ -624,10 +624,10 @@ class _RadioCardState<T> extends State<RadioCard<T>> {
     final highlighted =
         enabled && (_pressing || (!isMobile(theme.platform) && _hovering));
     final selectedFillColor = widget.filled && selected
-        ? theme.colorScheme.primary.scaleAlpha(0.1)
+        ? theme.colorScheme.primarySubtle
         : Colors.transparent;
     final defaultHoverColor = widget.filled && selected
-        ? theme.colorScheme.primary.scaleAlpha(0.16)
+        ? Color.lerp(theme.colorScheme.primarySubtle, theme.colorScheme.primary, .06)!
         : theme.colorScheme.accent;
     final mouseCursor = enabled
         ? styleValue(

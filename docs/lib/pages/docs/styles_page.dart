@@ -40,6 +40,10 @@ class _StylesPageState extends State<StylesPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('组件风格').h1(),
+          OutlineButton(
+              onPressed: () => context.goNamed('color-contrast'),
+              child: const Text('对比交互色')),
+
           const Text('选择风格会更新整个文档。每种风格分别保存圆角和密度设置。').muted(),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final style in ShadcnStyle.values)

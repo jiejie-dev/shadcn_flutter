@@ -743,7 +743,10 @@ class _CheckboxState extends State<Checkbox>
                                 return CustomPaint(
                                   painter: AnimatedCheckPainter(
                                     progress: value,
-                                    color: theme.colorScheme.primaryForeground,
+                                    color: activeColor ==
+                                            theme.colorScheme.primary
+                                        ? theme.colorScheme.primaryForeground
+                                        : foregroundOn(activeColor),
                                     strokeWidth: scaling * 1,
                                   ),
                                 );

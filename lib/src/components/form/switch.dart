@@ -376,9 +376,12 @@ class _SwitchState extends State<Switch> with FormValueSupplier<bool, Switch> {
         themeValue: compTheme?.inactiveColor,
         defaultValue: theme.colorScheme.input);
     final activeThumbColor = styleValue(
-        widgetValue: widget.activeThumbColor,
-        themeValue: compTheme?.activeThumbColor,
-        defaultValue: theme.colorScheme.background);
+      widgetValue: widget.activeThumbColor,
+      themeValue: compTheme?.activeThumbColor,
+      defaultValue: activeColor == theme.colorScheme.primary
+          ? theme.colorScheme.primaryForeground
+          : foregroundOn(activeColor),
+    );
     final inactiveThumbColor = styleValue(
         widgetValue: widget.inactiveThumbColor,
         themeValue: compTheme?.inactiveThumbColor,

@@ -471,8 +471,12 @@ class ColorScheme implements ChartColorScheme {
   /// The popover foreground color.
   final Color popoverForeground;
 
-  /// The primary brand color.
+  /// The primary interactive fill. See [brand] for the original seed.
   final Color primary;
+
+  /// Unadjusted brand seed, before adapting the interactive fill.
+  Color get brand => _brand ?? primary;
+  final Color? _brand;
 
   /// The foreground color for primary elements.
   final Color primaryForeground;
@@ -531,6 +535,7 @@ class ColorScheme implements ChartColorScheme {
     required this.cardForeground,
     required this.popover,
     required this.popoverForeground,
+    Color? brand,
     required this.primary,
     required this.primaryForeground,
     required this.secondary,
@@ -549,7 +554,7 @@ class ColorScheme implements ChartColorScheme {
     required this.chart3,
     required this.chart4,
     required this.chart5,
-  });
+  }) : _brand = brand;
 
   /// Creates a color scheme from a map of color names to values.
   ColorScheme.fromMap(Map<String, dynamic> map)
@@ -559,6 +564,7 @@ class ColorScheme implements ChartColorScheme {
         cardForeground = map._col('cardForeground'),
         popover = map._col('popover'),
         popoverForeground = map._col('popoverForeground'),
+        _brand = map.containsKey('brand') ? map._col('brand') : null,
         primary = map._col('primary'),
         primaryForeground = map._col('primaryForeground'),
         secondary = map._col('secondary'),
@@ -597,6 +603,7 @@ class ColorScheme implements ChartColorScheme {
       'cardForeground': hexFromColor(cardForeground),
       'popover': hexFromColor(popover),
       'popoverForeground': hexFromColor(popoverForeground),
+      if (brand != primary) 'brand': hexFromColor(brand),
       'primary': hexFromColor(primary),
       'primaryForeground': hexFromColor(primaryForeground),
       'secondary': hexFromColor(secondary),
@@ -634,6 +641,7 @@ class ColorScheme implements ChartColorScheme {
       'cardForeground': cardForeground,
       'popover': popover,
       'popoverForeground': popoverForeground,
+      if (brand != primary) 'brand': brand,
       'primary': primary,
       'primaryForeground': primaryForeground,
       'secondary': secondary,
@@ -682,6 +690,7 @@ class ColorScheme implements ChartColorScheme {
           cardForeground: colors._col('cardForeground'),
           popover: colors._col('popover'),
           popoverForeground: colors._col('popoverForeground'),
+          brand: colors['brand'],
           primary: colors._col('primary'),
           primaryForeground: colors._col('primaryForeground'),
           secondary: colors._col('secondary'),
@@ -725,6 +734,7 @@ class ColorScheme implements ChartColorScheme {
     ValueGetter<Color>? cardForeground,
     ValueGetter<Color>? popover,
     ValueGetter<Color>? popoverForeground,
+    ValueGetter<Color>? brand,
     ValueGetter<Color>? primary,
     ValueGetter<Color>? primaryForeground,
     ValueGetter<Color>? secondary,
@@ -755,6 +765,7 @@ class ColorScheme implements ChartColorScheme {
       popoverForeground: popoverForeground == null
           ? this.popoverForeground
           : popoverForeground(),
+      brand: brand?.call() ?? (primary == null ? _brand : null),
       primary: primary == null ? this.primary : primary(),
       primaryForeground: primaryForeground == null
           ? this.primaryForeground
@@ -807,8 +818,12 @@ class ColorScheme implements ChartColorScheme {
       card: Color.lerp(a.card, b.card, t)!,
       cardForeground: Color.lerp(a.cardForeground, b.cardForeground, t)!,
       popover: Color.lerp(a.popover, b.popover, t)!,
-      popoverForeground:
-          Color.lerp(a.popoverForeground, b.popoverForeground, t)!,
+      popoverForeground: Color.lerp(
+        a.popoverForeground,
+        b.popoverForeground,
+        t,
+      )!,
+      brand: Color.lerp(a.brand, b.brand, t),
       primary: Color.lerp(a.primary, b.primary, t)!,
       primaryForeground:
           Color.lerp(a.primaryForeground, b.primaryForeground, t)!,
@@ -843,6 +858,7 @@ class ColorScheme implements ChartColorScheme {
           cardForeground == other.cardForeground &&
           popover == other.popover &&
           popoverForeground == other.popoverForeground &&
+          brand == other.brand &&
           primary == other.primary &&
           primaryForeground == other.primaryForeground &&
           secondary == other.secondary &&
@@ -886,6 +902,7 @@ class ColorScheme implements ChartColorScheme {
           input,
           ring,
         ),
+        brand,
         Object.hash(chart1, chart2, chart3, chart4, chart5),
       );
 

@@ -94,33 +94,25 @@ enum ShadcnFeatureTag {
     switch (this) {
       case ShadcnFeatureTag.newFeature:
         copy = theme.copyWith(
-          colorScheme: () => theme.colorScheme.copyWith(
-            primary: () => Colors.green,
-          ),
+          colorScheme: () => theme.colorScheme.withBrand(Colors.green),
         );
         badgeText = 'New';
         break;
       case ShadcnFeatureTag.updated:
         copy = theme.copyWith(
-          colorScheme: () => theme.colorScheme.copyWith(
-            primary: () => Colors.blue,
-          ),
+          colorScheme: () => theme.colorScheme.withBrand(Colors.blue),
         );
         badgeText = 'Updated';
         break;
       case ShadcnFeatureTag.workInProgress:
         copy = theme.copyWith(
-          colorScheme: () => theme.colorScheme.copyWith(
-            primary: () => Colors.orange,
-          ),
+          colorScheme: () => theme.colorScheme.withBrand(Colors.orange),
         );
         badgeText = 'WIP';
         break;
       case ShadcnFeatureTag.experimental:
         copy = theme.copyWith(
-          colorScheme: () => theme.colorScheme.copyWith(
-            primary: () => Colors.purple,
-          ),
+          colorScheme: () => theme.colorScheme.withBrand(Colors.purple),
         );
         badgeText = 'Experimental';
         break;
@@ -165,6 +157,7 @@ class DocsPageState extends State<DocsPage> {
           ShadcnDocsPage('Components', 'components'),
           ShadcnDocsPage('Icons', 'icons'),
           ShadcnDocsPage('Colors', 'colors'),
+          ShadcnDocsPage('Color contrast', 'color-contrast', ShadcnFeatureTag.newFeature),
           ShadcnDocsPage('Material/Cupertino', 'external'),
           ShadcnDocsPage('State Management', 'state'),
         ]),

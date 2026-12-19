@@ -269,12 +269,14 @@ class LinearProgressIndicator extends StatelessWidget {
     final colorValue = styleValue(
       widgetValue: color,
       themeValue: compTheme?.color,
-      defaultValue: theme.colorScheme.primary,
+      defaultValue: theme.colorScheme.primarySubtleForeground,
     );
     final backgroundColorValue = styleValue(
       widgetValue: backgroundColor,
       themeValue: compTheme?.backgroundColor,
-      defaultValue: colorValue.scaleAlpha(0.2),
+      defaultValue: color == null && compTheme?.color == null
+          ? theme.colorScheme.primarySubtle
+          : colorValue.scaleAlpha(0.2),
     );
     final minHeightValue = styleValue(
       widgetValue: minHeight,

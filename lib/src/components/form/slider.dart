@@ -1115,7 +1115,7 @@ class _SliderState extends State<Slider>
               child: Container(
                 height: 6 * scaling,
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.scaleAlpha(0.2),
+                  color: theme.colorScheme.primarySubtle,
                   borderRadius: BorderRadius.circular(theme.radiusSm),
                 ),
               ),
@@ -1172,7 +1172,8 @@ class _SliderState extends State<Slider>
                 height: (compTheme?.trackHeight ?? 6) * scaling,
                 decoration: BoxDecoration(
                   color: enabled
-                      ? (compTheme?.valueColor ?? theme.colorScheme.primary)
+                      ? (compTheme?.valueColor ??
+                          theme.colorScheme.primarySubtleForeground)
                       : (compTheme?.disabledValueColor ??
                           theme.colorScheme.mutedForeground),
                   borderRadius: BorderRadius.circular(theme.radiusSm),
@@ -1199,7 +1200,7 @@ class _SliderState extends State<Slider>
           decoration: BoxDecoration(
             color: enabled
                 ? (compTheme?.trackColor ??
-                    theme.colorScheme.primary.scaleAlpha(0.2))
+                    theme.colorScheme.primarySubtle)
                 : (compTheme?.disabledTrackColor ?? theme.colorScheme.muted),
             borderRadius: BorderRadius.circular(theme.radiusSm),
           ),
@@ -1272,7 +1273,7 @@ class _SliderState extends State<Slider>
                     color: focusing
                         ? (enabled
                             ? (compTheme?.thumbFocusedBorderColor ??
-                                theme.colorScheme.primary)
+                                theme.colorScheme.ring)
                             : (compTheme?.disabledValueColor ??
                                 theme.colorScheme.mutedForeground))
                         : (enabled

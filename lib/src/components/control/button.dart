@@ -3621,13 +3621,11 @@ Decoration _buttonPrimaryDecoration(
   return BoxDecoration(
     color: disabled
         ? scheme.muted
-        : scheme.primary.scaleAlpha(
-            pressed
-                ? 0.8
-                : hovered
-                    ? 0.9
-                    : 1,
-          ),
+        : pressed
+            ? scheme.primaryPressed
+            : hovered
+                ? scheme.primaryHover
+                : scheme.primary,
     borderRadius: BorderRadius.circular(themeData.radiusMd),
     boxShadow: disabled || pressed ? null : themeData.style.cardShadow,
   );
@@ -3662,7 +3660,7 @@ Decoration _buttonSecondaryDecoration(
   var themeData = Theme.of(context);
   if (states.contains(WidgetState.disabled)) {
     return BoxDecoration(
-      color: themeData.colorScheme.primaryForeground,
+      color: themeData.colorScheme.muted,
       borderRadius: BorderRadius.circular(themeData.radiusMd),
     );
   }
@@ -3824,7 +3822,7 @@ TextStyle _buttonLinkTextStyle(BuildContext context, Set<WidgetState> states) {
   return themeData.typography.small.merge(themeData.typography.medium).copyWith(
         color: states.contains(WidgetState.disabled)
             ? themeData.colorScheme.mutedForeground
-            : themeData.colorScheme.foreground,
+            : themeData.colorScheme.primaryText,
         decoration: states.contains(WidgetState.hovered)
             ? TextDecoration.underline
             : TextDecoration.none,
@@ -3837,7 +3835,7 @@ IconThemeData _buttonLinkIconTheme(
   return IconThemeData(
     color: states.contains(WidgetState.disabled)
         ? themeData.colorScheme.mutedForeground
-        : themeData.colorScheme.foreground,
+        : themeData.colorScheme.primaryText,
   );
 }
 
@@ -3853,7 +3851,7 @@ TextStyle _buttonTextTextStyle(BuildContext context, Set<WidgetState> states) {
   var themeData = Theme.of(context);
   return themeData.typography.small.merge(themeData.typography.medium).copyWith(
         color: states.contains(WidgetState.hovered)
-            ? themeData.colorScheme.primary
+            ? themeData.colorScheme.primaryText
             : themeData.colorScheme.mutedForeground,
       );
 }
@@ -3863,29 +3861,26 @@ IconThemeData _buttonTextIconTheme(
   var themeData = Theme.of(context);
   return IconThemeData(
     color: states.contains(WidgetState.hovered)
-        ? themeData.colorScheme.primary
+        ? themeData.colorScheme.primaryText
         : themeData.colorScheme.mutedForeground,
   );
 }
 
 Decoration _buttonDestructiveDecoration(
-    BuildContext context, Set<WidgetState> states) {
-  var themeData = Theme.of(context);
-  if (states.contains(WidgetState.disabled)) {
-    return BoxDecoration(
-      color: themeData.colorScheme.primaryForeground,
-      borderRadius: BorderRadius.circular(themeData.radiusMd),
-    );
-  }
-  if (states.contains(WidgetState.hovered)) {
-    return BoxDecoration(
-      color: themeData.colorScheme.destructive.scaleAlpha(0.8),
-      borderRadius: BorderRadius.circular(themeData.radiusMd),
-    );
-  }
+  BuildContext context,
+  Set<WidgetState> states,
+) {
+  final theme = Theme.of(context);
+  final scheme = theme.colorScheme;
   return BoxDecoration(
-    color: themeData.colorScheme.destructive.scaleAlpha(0.5),
-    borderRadius: BorderRadius.circular(themeData.radiusMd),
+    color: states.contains(WidgetState.disabled)
+        ? scheme.muted
+        : states.contains(WidgetState.pressed)
+            ? scheme.danger.pressed
+            : states.contains(WidgetState.hovered)
+                ? scheme.danger.hover
+                : scheme.danger.fill,
+    borderRadius: BorderRadius.circular(theme.radiusMd),
   );
 }
 
@@ -3895,8 +3890,7 @@ TextStyle _buttonDestructiveTextStyle(
   return themeData.typography.small.merge(themeData.typography.medium).copyWith(
         color: states.contains(WidgetState.disabled)
             ? themeData.colorScheme.mutedForeground
-            : Colors
-                .white, // yeah ik, its straight up white regardless light or dark mode
+            : themeData.colorScheme.danger.foreground,
       );
 }
 
@@ -3906,7 +3900,7 @@ IconThemeData _buttonDestructiveIconTheme(
   return IconThemeData(
     color: states.contains(WidgetState.disabled)
         ? themeData.colorScheme.mutedForeground
-        : Colors.white,
+        : themeData.colorScheme.danger.foreground,
   );
 }
 

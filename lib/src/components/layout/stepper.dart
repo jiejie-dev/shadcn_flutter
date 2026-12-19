@@ -290,7 +290,7 @@ class _StepVariantCircle extends StepVariant {
                           thickness: 2 * scaling,
                           color: properties.hasFailure &&
                                   properties.state.value.currentStep <= i
-                              ? theme.colorScheme.destructive
+                              ? theme.colorScheme.danger.fill
                               : properties.state.value.currentStep >= i
                                   ? theme.colorScheme.primary
                                   : theme.colorScheme.border,
@@ -691,7 +691,7 @@ class _StepVariantLine extends StepVariant {
                           thickness: 3 * scaling,
                           color: properties.hasFailure &&
                                   properties.state.value.currentStep <= i
-                              ? theme.colorScheme.destructive
+                              ? theme.colorScheme.danger.fill
                               : properties.state.value.currentStep >= i
                                   ? theme.colorScheme.primary
                                   : theme.colorScheme.border,
@@ -1253,7 +1253,7 @@ class StepNumber extends StatelessWidget {
                               : BoxShape.circle,
                           color: properties.state.value.stepStates[stepIndex] ==
                                   StepState.failed
-                              ? theme.colorScheme.destructive
+                              ? theme.colorScheme.danger.fill
                               : properties.state.value.currentStep > stepIndex
                                   ? theme.colorScheme.primary
                                   : properties.state.value.currentStep ==
@@ -1280,14 +1280,14 @@ class StepNumber extends StatelessWidget {
                     child: Center(
                       child: properties.state.value.stepStates[stepIndex] ==
                               StepState.failed
-                          ? const Icon(
+                          ? Icon(
                               Icons.close,
-                              color: Colors.white,
+                              color: theme.colorScheme.danger.foreground,
                             )
                           : properties.state.value.currentStep > stepIndex
                               ? Icon(
                                   Icons.check,
-                                  color: theme.colorScheme.background,
+                                  color: theme.colorScheme.primaryForeground,
                                 )
                               : icon ?? Text((stepIndex + 1).toString()),
                     ),

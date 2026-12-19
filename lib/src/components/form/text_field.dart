@@ -3085,14 +3085,14 @@ class TextFieldState extends State<TextField>
     if (_effectiveFocusNode.hasFocus) {
       return _copyBorderWithColor(
         border,
-        compTheme?.focusedBorderColor ?? theme.colorScheme.primary,
+        compTheme?.focusedBorderColor ?? theme.colorScheme.ring,
       );
     }
     if (!isMobile(theme.platform) && _statesController.value.hovered) {
       return _copyBorderWithColor(
         border,
         compTheme?.hoverBorderColor ??
-            theme.colorScheme.primary.scaleAlpha(0.5),
+            theme.colorScheme.ring.scaleAlpha(0.5),
       );
     }
     return border;

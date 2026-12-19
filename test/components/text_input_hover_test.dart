@@ -47,8 +47,8 @@ void main() {
       final finder = find.byType(TextField);
       final context = tester.element(finder);
       final normalColor = Theme.of(context).colorScheme.border;
-      final hoverColor = Theme.of(context).colorScheme.primary.scaleAlpha(0.5);
-      final focusedColor = Theme.of(context).colorScheme.primary;
+      final hoverColor = Theme.of(context).colorScheme.ring.scaleAlpha(0.5);
+      final focusedColor = Theme.of(context).colorScheme.ring;
 
       expect(_inputBorderColor(tester, finder), normalColor);
 
@@ -89,8 +89,8 @@ void main() {
       final finder = find.byType(TextArea);
       final context = tester.element(finder);
       final normalColor = Theme.of(context).colorScheme.border;
-      final hoverColor = Theme.of(context).colorScheme.primary.scaleAlpha(0.5);
-      final focusedColor = Theme.of(context).colorScheme.primary;
+      final hoverColor = Theme.of(context).colorScheme.ring.scaleAlpha(0.5);
+      final focusedColor = Theme.of(context).colorScheme.ring;
 
       expect(_inputBorderColor(tester, finder), normalColor);
 

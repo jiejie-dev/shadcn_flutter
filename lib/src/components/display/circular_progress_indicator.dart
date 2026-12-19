@@ -225,7 +225,7 @@ class CircularProgressIndicator extends StatelessWidget {
         widgetValue: color,
         themeValue: compTheme?.color,
         defaultValue: onSurface
-            ? theme.colorScheme.background
+            ? theme.colorScheme.primaryForeground
             : theme.colorScheme.primary);
 
     final effectiveBackgroundColor = styleValue(
