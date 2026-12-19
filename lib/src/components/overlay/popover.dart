@@ -3,7 +3,6 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 /// Handles overlay presentation for popover components.
@@ -344,7 +343,7 @@ enum PopoverConstraint {
 /// animation for popover overlays. Implements [OverlayHandlerStateMixin]
 /// for standard overlay lifecycle management.
 class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
-    with SingleTickerProviderStateMixin, OverlayHandlerStateMixin {
+    with OverlayHandlerStateMixin {
   late BuildContext _anchorContext;
   late Offset? _position;
   late Offset? _offset;
@@ -357,7 +356,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
   late bool _follow;
   late bool _allowInvertHorizontal;
   late bool _allowInvertVertical;
-  late Ticker _ticker;
+  bool _trackingScheduled = false;
   late LayerLink? _layerLink;
 
   @override
@@ -385,10 +384,6 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
     _allowInvertHorizontal = widget.allowInvertHorizontal;
     _allowInvertVertical = widget.allowInvertVertical;
     _layerLink = widget.layerLink;
-    _ticker = createTicker(_tick);
-    if (_follow && _layerLink == null) {
-      _ticker.start();
-    }
   }
 
   @override
@@ -437,23 +432,11 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
     if (oldWidget.margin != widget.margin) {
       _margin = widget.margin;
     }
-    bool shouldStartTicker = false;
     if (oldWidget.follow != widget.follow) {
       _follow = widget.follow;
-      if (widget.follow) {
-        shouldStartTicker = true;
-      }
     }
-    if (_layerLink != widget.layerLink) {
+    if (oldWidget.layerLink != widget.layerLink) {
       _layerLink = widget.layerLink;
-      if (_layerLink != null) {
-        shouldStartTicker = false;
-      }
-    }
-    if (shouldStartTicker && !_ticker.isActive) {
-      _ticker.start();
-    } else if (!shouldStartTicker && _ticker.isActive) {
-      _ticker.stop();
     }
     if (oldWidget.anchorContext != widget.anchorContext) {
       _anchorContext = widget.anchorContext;
@@ -510,19 +493,10 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
 
   /// Sets the layer link for positioning.
   ///
-  /// Updates the layer link and manages ticker state for anchor tracking.
+  /// A linked overlay does not require manual anchor tracking.
   set layerLink(LayerLink? value) {
     if (_layerLink != value) {
-      setState(() {
-        _layerLink = value;
-        if (_follow && _layerLink == null) {
-          if (!_ticker.isActive) {
-            _ticker.start();
-          }
-        } else {
-          _ticker.stop();
-        }
-      });
+      setState(() => _layerLink = value);
     }
   }
 
@@ -585,14 +559,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
   @override
   set follow(bool value) {
     if (_follow != value) {
-      setState(() {
-        _follow = value;
-        if (_follow) {
-          _ticker.start();
-        } else {
-          _ticker.stop();
-        }
-      });
+      setState(() => _follow = value);
     }
   }
 
@@ -623,17 +590,21 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
     }
   }
 
-  @override
-  void dispose() {
-    _ticker.dispose();
-    super.dispose();
-  }
-
-  void _tick(Duration elapsed) {
-    if (!mounted || !anchorContext.mounted) return;
-    // update position based on anchorContext
-    RenderBox? renderBox = anchorContext.findRenderObject() as RenderBox?;
-    if (renderBox != null) {
+  // Observe layout after frames requested by scrolling, animation or rebuilds.
+  // A stationary popover must not keep scheduling frames of its own.
+  void _trackAnchor() {
+    if (_trackingScheduled || !_follow || _layerLink != null) return;
+    _trackingScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _trackingScheduled = false;
+      if (!mounted || !_follow || _layerLink != null || !anchorContext.mounted) {
+        return;
+      }
+      _trackAnchor();
+      final renderBox = anchorContext.findRenderObject();
+      if (renderBox is! RenderBox || !renderBox.attached || !renderBox.hasSize) {
+        return;
+      }
       Offset pos = renderBox.localToGlobal(Offset.zero);
       Size size = renderBox.size;
       var anchorAlignment = _anchorAlignment.optionallyResolve(context);
@@ -641,18 +612,19 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
         pos.dx + size.width / 2 + size.width / 2 * anchorAlignment.x,
         pos.dy + size.height / 2 + size.height / 2 * anchorAlignment.y,
       );
-      if (_position != newPos) {
+      if (_position != newPos || _anchorSize != size) {
         setState(() {
           _anchorSize = size;
           _position = newPos;
-          widget.onTickFollow?.call(this);
         });
+        widget.onTickFollow?.call(this);
       }
-    }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    _trackAnchor();
     Widget childWidget = Data<OverlayHandlerStateMixin>.inherit(
       data: this,
       child: TapRegion(

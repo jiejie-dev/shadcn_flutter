@@ -6,7 +6,7 @@ import '../test_helper.dart';
 
 void main() {
   group('ActiveDotItem', () {
-    testWidgets('renders with default properties', (tester) async {
+    testWidgets('defaults to 12 logical pixels on desktop', (tester) async {
       await tester.pumpWidget(
         SimpleApp(
           child: ActiveDotItem(),
@@ -18,9 +18,8 @@ void main() {
         matching: find.byType(Container),
       ));
       expect(container, isNotNull);
-      expect(
-          container.constraints?.maxWidth, 15.0); // Default size with scaling
-      expect(container.constraints?.maxHeight, 15.0);
+      expect(container.constraints?.maxWidth, 12.0);
+      expect(container.constraints?.maxHeight, 12.0);
     });
 
     testWidgets('renders with custom size', (tester) async {
@@ -160,9 +159,11 @@ void main() {
       expect(decoration.color, material.Colors.red);
     });
 
-    testWidgets('handles null theme gracefully', (tester) async {
+    testWidgets('uses mobile scaling without a component theme',
+        (tester) async {
       await tester.pumpWidget(
         SimpleApp(
+          theme: const ThemeData(platform: TargetPlatform.android),
           child: ActiveDotItem(),
         ),
       );
@@ -172,8 +173,9 @@ void main() {
         matching: find.byType(Container),
       ));
       expect(container, isNotNull);
-      // Should use default values
+      // Mobile scales the default 12px dot by 1.25.
       expect(container.constraints?.maxWidth, 15.0);
+      expect(container.constraints?.maxHeight, 15.0);
     });
   });
 }
