@@ -123,24 +123,11 @@ class IntroductionPageState extends State<IntroductionPage> {
               AccordionItem(
                 trigger: const AccordionTrigger(
                   child: Text(
-                      'Can I configure which style i would like to use? (Default/New York)'),
+                      'Can I change the component style?'),
                 ),
-                content: const Text(
-                        'Unfortunately you can\'t. This package only supports New York style. '
-                        'But if you wish to have default style of Shadcn/UI, i would recommend ')
-                    .thenButton(
-                        onPressed: () {
-                          launchUrlString(
-                              'https://github.com/nank1ro/flutter-shadcn-ui');
-                        },
-                        child: const Text('this package'))
-                    .thenText(' by ')
-                    .thenButton(
-                        onPressed: () {
-                          launchUrlString('https://x.com/nank1ro');
-                        },
-                        child: const Text('@nank1ro'))
-                    .thenText('.'),
+                content: const Text('New York is the default. Compare Nova, Maia and Vega in ')
+                    .thenButton(onPressed: () => context.goNamed('styles'),
+                        child: const Text('Styles')),
               ),
             ],
           ),

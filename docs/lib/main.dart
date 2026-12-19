@@ -83,6 +83,7 @@ import 'package:docs/pages/docs/installation_page.dart';
 import 'package:docs/pages/docs/introduction_page.dart';
 import 'package:docs/pages/docs/layout_page.dart';
 import 'package:docs/pages/docs/state_management_page.dart';
+import 'package:docs/pages/docs/styles_page.dart';
 import 'package:docs/pages/docs/theme_page.dart';
 import 'package:docs/pages/docs/typography_page.dart';
 import 'package:docs/pages/docs/web_preloader_page.dart';
@@ -131,6 +132,15 @@ const bool enableWebSemantics = bool.fromEnvironment(
   defaultValue: false,
 );
 
+Future<void> loadDocsMetadata() async {
+  _docs = jsonDecode(await rootBundle.loadString('docs.json'));
+  String pubspecYml = await rootBundle.loadString('pubspec.lock');
+  var dep = loadYaml(pubspecYml)['packages']['shadcn_flutter']['version'];
+  if (dep is String) {
+    _packageLatestVersion = dep;
+  }
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // to enable web semantics, use the following command:
@@ -141,12 +151,7 @@ void main() async {
     }
     SemanticsBinding.instance.ensureSemantics();
   }
-  _docs = jsonDecode(await rootBundle.loadString('docs.json'));
-  String pubspecYml = await rootBundle.loadString('pubspec.lock');
-  var dep = loadYaml(pubspecYml)['packages']['shadcn_flutter']['version'];
-  if (dep is String) {
-    _packageLatestVersion = dep;
-  }
+  await loadDocsMetadata();
   if (kDebugMode) {
     print('Running app with flavor: $flavor');
   }
@@ -161,15 +166,14 @@ void main() async {
       initialColorScheme = colorSchemes[colorScheme];
     }
   }
-  final densityKey = prefs.getString('density');
-  final densityOptions = <String, Density>{
-    'Compact': Density.compactDensity,
-    'Reduced': Density.reducedDensity,
-    'Default': Density.defaultDensity,
-    'Spacious': Density.spaciousDensity,
-  };
-  final initialDensity = densityOptions[densityKey] ?? Density.defaultDensity;
-  double initialRadius = prefs.getDouble('radius') ?? 0.5;
+  final style = ShadcnStyle.values.firstWhere(
+    (s) => s.name == prefs.getString('componentStyle'),
+    orElse: () => ShadcnStyle.newYork,
+  );
+  final densityKey = prefs.getString(_styleKey(style, 'density'));
+  final initialDensity = _densityOptions[densityKey] ?? style.density;
+  final initialRadius =
+      prefs.getDouble(_styleKey(style, 'radius')) ?? style.radius;
   double initialScaling = prefs.getDouble('scaling') ?? 1.0;
   double initialSurfaceOpacity = prefs.getDouble('surfaceOpacity') ?? 1.0;
   double initialSurfaceBlur = prefs.getDouble('surfaceBlur') ?? 0.0;
@@ -178,6 +182,7 @@ void main() async {
     child: MyApp(
       initialColorScheme:
           initialColorScheme ?? colorSchemes['dark-slate-base']!,
+      initialStyle: style,
       initialRadius: initialRadius,
       initialDensity: initialDensity,
       initialScaling: initialScaling,
@@ -188,7 +193,19 @@ void main() async {
   ));
 }
 
+const _densityOptions = <String, Density>{
+  'Compact': Density.compactDensity,
+  'Reduced': Density.reducedDensity,
+  'Default': Density.defaultDensity,
+  'Spacious': Density.spaciousDensity,
+};
+
+// Preserve existing New York preferences when trying another style.
+String _styleKey(ShadcnStyle style, String key) =>
+    style == ShadcnStyle.newYork ? key : '${style.name}.$key';
+
 class MyApp extends StatefulWidget {
+  final ShadcnStyle initialStyle;
   final ColorScheme initialColorScheme;
   final double initialRadius;
   final Density initialDensity;
@@ -199,6 +216,7 @@ class MyApp extends StatefulWidget {
   const MyApp({
     super.key,
     required this.initialColorScheme,
+    this.initialStyle = ShadcnStyle.newYork,
     required this.initialRadius,
     required this.initialDensity,
     required this.initialScaling,
@@ -236,6 +254,11 @@ class MyAppState extends State<MyApp> {
       path: '/installation',
       builder: (context, state) => const InstallationPage(),
       name: 'installation',
+    ),
+    GoRoute(
+      path: '/styles',
+      builder: (context, state) => const StylesPage(),
+      name: 'styles',
     ),
     GoRoute(
       path: '/theme',
@@ -815,6 +838,7 @@ class MyAppState extends State<MyApp> {
         ]),
   ];
   late ColorScheme colorScheme;
+  late ShadcnStyle style;
   late double radius;
   late Density density;
   late double scaling;
@@ -826,6 +850,7 @@ class MyAppState extends State<MyApp> {
   void initState() {
     super.initState();
     colorScheme = widget.initialColorScheme;
+    style = widget.initialStyle;
     radius = widget.initialRadius;
     density = widget.initialDensity;
     scaling = widget.initialScaling;
@@ -865,20 +890,34 @@ class MyAppState extends State<MyApp> {
     });
   }
 
+  Future<void> changeStyle(ShadcnStyle next) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      style = next;
+      radius = prefs.getDouble(_styleKey(next, 'radius')) ?? next.radius;
+      final saved = prefs.getString(_styleKey(next, 'density'));
+      density = _densityOptions[saved] ?? next.density;
+    });
+    await prefs.setString('componentStyle', next.name);
+  }
+
   void changeRadius(double radius) {
+    final key = _styleKey(style, 'radius');
     setState(() {
       this.radius = radius;
       SharedPreferences.getInstance().then((prefs) {
-        prefs.setDouble('radius', radius);
+        prefs.setDouble(key, radius);
       });
     });
   }
 
   void changeDensity(Density density) {
+    final key = _styleKey(style, 'density');
     setState(() {
       this.density = density;
       SharedPreferences.getInstance().then((prefs) {
-        prefs.setString('density', _densityKeyFromValue(density));
+        prefs.setString(key, _densityKeyFromValue(density));
       });
     });
   }
@@ -928,6 +967,7 @@ class MyAppState extends State<MyApp> {
         enableScrollInterception: true,
         // popoverHandler: DialogOverlayHandler(),
         theme: ThemeData(
+          style: style,
           colorScheme: colorScheme,
           radius: radius,
           density: density,

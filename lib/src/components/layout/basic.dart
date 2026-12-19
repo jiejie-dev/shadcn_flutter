@@ -233,67 +233,80 @@ class Basic extends StatelessWidget {
         defaultValue: MainAxisAlignment.center);
     return Padding(
       padding: resolvedPadding,
-      child: IntrinsicWidth(
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisAlignment: mainAxisAlignment,
-            children: [
-              if (leading != null)
-                Align(
-                  alignment: leadingAlignment,
-                  child: leading!,
-                ),
-              if (leading != null &&
-                  (title != null || content != null || subtitle != null))
-                SizedBox(width: contentSpacing),
-              if (title != null || content != null || subtitle != null)
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisAlignment: mainAxisAlignment,
-                    children: [
-                      if (title != null)
-                        Align(
-                          alignment: titleAlignment,
-                          child: title!,
-                        ).small().medium(),
-                      if (title != null && subtitle != null)
-                        SizedBox(height: densityGap * 0.25),
-                      if (subtitle != null)
-                        Align(
-                          alignment: subtitleAlignment,
-                          child: subtitle!,
-                        ).xSmall().muted(),
-                      if ((title != null || subtitle != null) &&
-                          content != null)
-                        SizedBox(height: titleSpacing),
-                      if (content != null)
-                        Align(
-                          alignment: contentAlignment,
-                          child: content!,
-                        ).small(),
-                    ],
-                  ),
-                ),
-              if (trailing != null &&
-                  (title != null ||
-                      content != null ||
-                      leading != null ||
-                      subtitle != null))
-                SizedBox(width: contentSpacing),
-              // if (trailing != null) trailing!,
-              if (trailing != null)
-                Align(
-                  alignment: trailingAlignment,
-                  child: trailing!,
-                ),
-            ],
-          ),
-        ),
+      child: _basicRow(
+        leading: leading,
+        trailing: trailing,
+        leadingAlignment: leadingAlignment,
+        trailingAlignment: trailingAlignment,
+        contentSpacing: contentSpacing,
+        overflowSpacing: titleSpacing * 2,
+        mainAxisAlignment: mainAxisAlignment,
+        children: [
+          if (title != null)
+            Align(widthFactor: 1, alignment: titleAlignment, child: title!).small().medium(),
+          if (title != null && subtitle != null)
+            SizedBox(height: densityGap * 0.25),
+          if (subtitle != null)
+            Align(widthFactor: 1, alignment: subtitleAlignment, child: subtitle!).xSmall().muted(),
+          if ((title != null || subtitle != null) && content != null)
+            SizedBox(height: titleSpacing),
+          if (content != null)
+            Align(widthFactor: 1, alignment: contentAlignment, child: content!).small(),
+        ],
       ),
     );
   }
+}
+
+// Use actual child sizes, including fallback fonts, instead of intrinsic
+// text widths. A long action wraps as one unit below the leading and body.
+Widget _basicRow({
+  required Widget? leading,
+  required Widget? trailing,
+  required AlignmentGeometry leadingAlignment,
+  required AlignmentGeometry trailingAlignment,
+  required double contentSpacing,
+  required double overflowSpacing,
+  required MainAxisAlignment mainAxisAlignment,
+  required List<Widget> children,
+}) {
+  WrapCrossAlignment vertical(AlignmentGeometry alignment) {
+    final y = alignment.resolve(TextDirection.ltr).y;
+    if (y < 0) return WrapCrossAlignment.start;
+    if (y > 0) return WrapCrossAlignment.end;
+    return WrapCrossAlignment.center;
+  }
+  final body = Row(
+    mainAxisSize: MainAxisSize.min,
+    mainAxisAlignment: mainAxisAlignment,
+    crossAxisAlignment: switch (vertical(leadingAlignment)) {
+      WrapCrossAlignment.start => CrossAxisAlignment.start,
+      WrapCrossAlignment.end => CrossAxisAlignment.end,
+      WrapCrossAlignment.center => CrossAxisAlignment.center,
+    },
+    children: [
+      ?leading,
+      if (leading != null && children.isNotEmpty) SizedBox(width: contentSpacing),
+      if (children.isNotEmpty)
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: mainAxisAlignment,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: children,
+          ),
+        ),
+    ],
+  );
+  if (trailing == null) return body;
+  if (leading == null && children.isEmpty) return trailing;
+  return Wrap(
+    spacing: contentSpacing,
+    runSpacing: overflowSpacing,
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: vertical(trailingAlignment),
+    children: [body, trailing],
+  );
 }
 
 /// Same as [Basic], but without forcing text styles.
@@ -376,11 +389,11 @@ class BasicLayout extends StatelessWidget {
     final contentSpacing = styleValue(
         widgetValue: this.contentSpacing,
         themeValue: compTheme?.contentSpacing,
-        defaultValue: 16 * scaling);
+        defaultValue: theme.density.baseContentPadding * scaling);
     final titleSpacing = styleValue(
         widgetValue: this.titleSpacing,
         themeValue: compTheme?.titleSpacing,
-        defaultValue: 4 * scaling);
+        defaultValue: theme.density.baseGap * 0.5 * scaling);
     final leadingAlignment = styleValue(
         widgetValue: this.leadingAlignment,
         themeValue: compTheme?.leadingAlignment,
@@ -401,62 +414,28 @@ class BasicLayout extends StatelessWidget {
         widgetValue: this.contentAlignment,
         themeValue: compTheme?.contentAlignment,
         defaultValue: Alignment.topLeft);
-    Widget child = Row(
+    final child = _basicRow(
+      leading: leading,
+      trailing: trailing,
+      leadingAlignment: leadingAlignment,
+      trailingAlignment: trailingAlignment,
+      contentSpacing: contentSpacing,
+      overflowSpacing: titleSpacing * 2,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (leading != null)
-          Align(
-            alignment: leadingAlignment,
-            child: leading!,
-          ),
-        if (leading != null &&
-            (title != null || content != null || subtitle != null))
-          SizedBox(width: contentSpacing),
-        if (title != null || content != null || subtitle != null)
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (title != null)
-                  Align(
-                    alignment: titleAlignment,
-                    child: title!,
-                  ),
-                if (title != null && subtitle != null)
-                  SizedBox(height: 2 * scaling),
-                if (subtitle != null)
-                  Align(
-                    alignment: subtitleAlignment,
-                    child: subtitle!,
-                  ),
-                if ((title != null || subtitle != null) && content != null)
-                  SizedBox(height: titleSpacing),
-                if (content != null)
-                  Align(
-                    alignment: contentAlignment,
-                    child: content!,
-                  ),
-              ],
-            ),
-          ),
-        if (trailing != null &&
-            (title != null ||
-                content != null ||
-                leading != null ||
-                subtitle != null))
-          SizedBox(width: contentSpacing),
-        if (trailing != null)
-          Align(
-            alignment: trailingAlignment,
-            child: trailing!,
-          ),
+        if (title != null)
+          Align(widthFactor: 1, alignment: titleAlignment, child: title!),
+        if (title != null && subtitle != null) SizedBox(height: titleSpacing),
+        if (subtitle != null)
+          Align(widthFactor: 1, alignment: subtitleAlignment, child: subtitle!),
+        if ((title != null || subtitle != null) && content != null)
+          SizedBox(height: titleSpacing),
+        if (content != null)
+          Align(widthFactor: 1, alignment: contentAlignment, child: content!),
       ],
     );
-
     if (constraints != null) {
-      child = ConstrainedBox(
+      return ConstrainedBox(
         constraints: constraints!,
         child: child,
       );
@@ -512,11 +491,11 @@ class Label extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          if (leading != null) leading!,
+          ?leading,
           if (leading != null) SizedBox(width: 8 * scaling),
           Expanded(child: child),
           if (trailing != null) SizedBox(width: 8 * scaling),
-          if (trailing != null) trailing!,
+          ?trailing,
         ],
       ),
     );

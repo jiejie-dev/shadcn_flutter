@@ -171,7 +171,7 @@ class FocusOutline extends StatelessWidget {
             builder: (context, value, child) {
               final borderStyle = styleValue(
                 defaultValue: Border.all(
-                  color: Theme.of(context).colorScheme.ring.scaleAlpha(0.5),
+                  color: Theme.of(context).colorScheme.ring.scaleAlpha(0.7),
                   width: 3.0,
                 ),
                 themeValue: compTheme?.border,

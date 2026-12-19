@@ -141,6 +141,41 @@ class AdaptiveScaler extends StatelessWidget {
   }
 }
 
+/// Geometry presets. Color schemes and font families remain independent.
+enum ShadcnStyle {
+  /// Original spacing and flat surfaces.
+  newYork('New York', 0.5, Density.defaultDensity),
+  /// Tighter controls for dense workspaces.
+  nova('Nova', 0.55, Density.reducedDensity),
+  /// Roomier controls and soft, rounded surfaces.
+  maia('Maia', 0.8, Density.spaciousDensity),
+  /// Balanced controls with lightly elevated cards.
+  vega('Vega', 0.625, Density.defaultDensity);
+
+  /// Display name for style selectors.
+  final String label;
+
+  /// Radius factor before density and platform scaling.
+  final double radius;
+
+  /// Default gaps and padding for this style.
+  final Density density;
+  const ShadcnStyle(this.label, this.radius, this.density);
+
+  /// Subtle elevation for raised surfaces, independent of the palette.
+  List<BoxShadow>? get cardShadow => switch (this) {
+        vega => const [
+            BoxShadow(
+                color: Color(0x12000000), blurRadius: 3, offset: Offset(0, 1)),
+          ],
+        maia => const [
+            BoxShadow(
+                color: Color(0x10000000), blurRadius: 12, offset: Offset(0, 3)),
+          ],
+        _ => null,
+      };
+}
+
 /// The theme data for shadcn_flutter.
 ///
 /// Contains all theming information including colors, typography,
@@ -153,7 +188,11 @@ class ThemeData {
   final Typography typography;
 
   /// Base radius multiplier for border radius calculations.
-  final double radius;
+  double get radius => _radius ?? style.radius;
+  final double? _radius;
+
+  /// Component geometry used when no explicit overrides are supplied.
+  final ShadcnStyle style;
 
   /// Scale factor for sizes and spacing.
   final double scaling;
@@ -173,7 +212,8 @@ class ThemeData {
   final bool? enableFeedback;
 
   /// Density settings that scale spacing and padding.
-  final Density density;
+  Density get density => _density ?? style.density;
+  final Density? _density;
 
   /// Creates a [ThemeData] with light color scheme.
   ///
@@ -188,7 +228,8 @@ class ThemeData {
   /// - [surfaceBlur] (`double?`, optional): Surface blur radius.
   const ThemeData({
     this.colorScheme = ColorSchemes.lightSlate,
-    this.radius = 0.5,
+    this.style = ShadcnStyle.newYork,
+    double? radius,
     this.scaling = 1,
     this.typography = const Typography.geist(),
     this.iconTheme = const IconThemeProperties(),
@@ -196,8 +237,10 @@ class ThemeData {
     this.surfaceOpacity,
     this.enableFeedback,
     this.surfaceBlur,
-    this.density = Density.defaultDensity,
-  }) : _platform = platform;
+    Density? density,
+  })  : _platform = platform,
+        _radius = radius,
+        _density = density;
 
   /// Creates a [ThemeData] with dark color scheme.
   ///
@@ -212,16 +255,19 @@ class ThemeData {
   /// - [surfaceBlur] (`double?`, optional): Surface blur radius.
   const ThemeData.dark({
     this.colorScheme = ColorSchemes.darkSlate,
-    this.radius = 0.5,
+    this.style = ShadcnStyle.newYork,
+    double? radius,
     this.scaling = 1,
     this.typography = const Typography.geist(),
     this.iconTheme = const IconThemeProperties(),
     TargetPlatform? platform,
     this.surfaceOpacity,
     this.surfaceBlur,
-    this.density = Density.defaultDensity,
+    Density? density,
     this.enableFeedback,
-  }) : _platform = platform;
+  })  : _platform = platform,
+        _radius = radius,
+        _density = density;
 
   /// The current platform.
   TargetPlatform get platform => _platform ?? defaultTargetPlatform;
@@ -300,6 +346,7 @@ class ThemeData {
   ///
   /// Returns: `ThemeData` — a new theme with updated values.
   ThemeData copyWith({
+    ValueGetter<ShadcnStyle>? style,
     ValueGetter<ColorScheme>? colorScheme,
     ValueGetter<double>? radius,
     ValueGetter<Typography>? typography,
@@ -313,7 +360,8 @@ class ThemeData {
   }) {
     return ThemeData(
       colorScheme: colorScheme == null ? this.colorScheme : colorScheme(),
-      radius: radius == null ? this.radius : radius(),
+      style: style?.call() ?? this.style,
+      radius: radius == null ? _radius : radius(),
       typography: typography == null ? this.typography : typography(),
       platform: platform == null ? _platform : platform(),
       scaling: scaling == null ? this.scaling : scaling(),
@@ -323,7 +371,7 @@ class ThemeData {
       surfaceBlur: surfaceBlur == null ? this.surfaceBlur : surfaceBlur(),
       enableFeedback:
           enableFeedback == null ? this.enableFeedback : enableFeedback(),
-      density: density == null ? this.density : density(),
+      density: density == null ? _density : density(),
     );
   }
 
@@ -335,12 +383,9 @@ class ThemeData {
   /// - [t] (`double`, required): Interpolation position (0.0 to 1.0).
   ///
   /// Returns: `ThemeData` — interpolated theme.
-  static ThemeData lerp(
-    ThemeData a,
-    ThemeData b,
-    double t,
-  ) {
+  static ThemeData lerp(ThemeData a, ThemeData b, double t) {
     return ThemeData(
+      style: t < 0.5 ? a.style : b.style,
       colorScheme: ColorScheme.lerp(a.colorScheme, b.colorScheme, t),
       radius: lerpDouble(a.radius, b.radius, t)!,
       typography: Typography.lerp(a.typography, b.typography, t),
@@ -359,6 +404,7 @@ class ThemeData {
     if (identical(this, other)) return true;
 
     return other is ThemeData &&
+        other.style == style &&
         other.colorScheme == colorScheme &&
         other.typography == typography &&
         other.radius == radius &&
@@ -373,6 +419,7 @@ class ThemeData {
   @override
   int get hashCode {
     return Object.hash(
+      style,
       colorScheme,
       typography,
       radius,
@@ -387,7 +434,7 @@ class ThemeData {
 
   @override
   String toString() {
-    return 'ThemeData(colorScheme: $colorScheme, typography: $typography, radius: $radius, scaling: $scaling, iconTheme: $iconTheme, surfaceOpacity: $surfaceOpacity, surfaceBlur: $surfaceBlur, density: $density, enableFeedback: $enableFeedback)';
+    return 'ThemeData(style: $style, colorScheme: $colorScheme, typography: $typography, radius: $radius, scaling: $scaling, iconTheme: $iconTheme, surfaceOpacity: $surfaceOpacity, surfaceBlur: $surfaceBlur, density: $density, enableFeedback: $enableFeedback)';
   }
 }
 

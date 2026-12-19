@@ -160,13 +160,14 @@ class Alert extends StatelessWidget {
   ///   content: Text('Operation completed successfully.'),
   /// );
   /// ```
-  const Alert(
-      {super.key,
-      this.leading,
-      this.title,
-      this.content,
-      this.trailing,
-      this.destructive = false});
+  const Alert({
+    super.key,
+    this.leading,
+    this.title,
+    this.content,
+    this.trailing,
+    this.destructive = false,
+  });
 
   /// Creates an [Alert] with destructive styling pre-configured.
   ///
@@ -197,24 +198,6 @@ class Alert extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (destructive) {
-      var destructive2 = Theme.of(context).colorScheme.destructive;
-      return DefaultTextStyle.merge(
-        style: TextStyle(
-          color: destructive2,
-        ),
-        child: IconTheme.merge(
-          data: IconThemeData(
-            color: destructive2,
-          ),
-          child: _build(context),
-        ),
-      );
-    }
-    return _build(context);
-  }
-
-  Widget _build(BuildContext context) {
     final theme = Theme.of(context);
     final compTheme = ComponentTheme.maybeOf<AlertTheme>(context);
     final scaling = theme.scaling;
@@ -227,22 +210,66 @@ class Alert extends StatelessWidget {
         vertical: densityContentPadding * 0.75,
       ),
     );
-    final backgroundColor = styleValue(
-      themeValue: compTheme?.backgroundColor,
-      defaultValue: scheme.card,
-    );
-
+    final background = compTheme?.backgroundColor ??
+        (destructive
+            ? Color.alphaBlend(
+                scheme.destructive.withValues(alpha: 0.07),
+                scheme.card,
+              )
+            : scheme.card);
+    final foreground = destructive
+        ? _readableError(scheme.destructive, background)
+        : scheme.cardForeground;
     return OutlinedContainer(
-      backgroundColor: backgroundColor,
+      backgroundColor: background,
+      borderColor: compTheme?.borderColor ??
+          (destructive
+              ? Color.alphaBlend(foreground.withValues(alpha: 0.32), background)
+              : scheme.border),
       child: Container(
+        alignment: AlignmentDirectional.centerStart,
         padding: padding,
         child: Basic(
-          leading: leading,
-          title: title,
-          content: content,
+          leading: leading == null
+              ? null
+              : IconTheme.merge(
+                  data: IconThemeData(color: foreground),
+                  child: leading!,
+                ),
+          title: title == null
+              ? null
+              : DefaultTextStyle.merge(
+                  style: TextStyle(
+                    color: foreground,
+                    fontWeight: FontWeight.w600,
+                    height: 1.4,
+                  ),
+                  child: title!,
+                ),
+          content: content == null
+              ? null
+              : DefaultTextStyle.merge(
+                  style: TextStyle(
+                    color: destructive ? foreground : scheme.mutedForeground,
+                    height: 1.5,
+                  ),
+                  child: content!,
+                ),
           trailing: trailing,
         ),
       ),
     );
+  }
+
+  // Destructive fills can be too dark for text. Keep the hue as far as possible.
+  static Color _readableError(Color error, Color surface) {
+    final background = surface.computeLuminance() + 0.05;
+    final target = background > 0.23 ? Colors.black : Colors.white;
+    for (var step = 0; step < 20; step++) {
+      final candidate = Color.lerp(error, target, step / 20)!;
+      final ratio = (candidate.computeLuminance() + 0.05) / background;
+      if (ratio >= 4.5 || ratio <= 1 / 4.5) return candidate;
+    }
+    return target;
   }
 }

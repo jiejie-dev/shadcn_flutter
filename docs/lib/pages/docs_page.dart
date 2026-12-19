@@ -157,6 +157,7 @@ class DocsPageState extends State<DocsPage> {
         List.unmodifiable([
           ShadcnDocsPage('Introduction', 'introduction'),
           ShadcnDocsPage('Installation', 'installation'),
+          ShadcnDocsPage('Styles', 'styles', ShadcnFeatureTag.newFeature),
           ShadcnDocsPage('Theme', 'theme'),
           ShadcnDocsPage('Typography', 'typography'),
           ShadcnDocsPage('Layout', 'layout'),

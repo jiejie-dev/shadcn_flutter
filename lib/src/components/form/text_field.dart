@@ -2475,7 +2475,7 @@ class TextFieldState extends State<TextField>
                 alignment: placeholderAlignment,
                 textDirection: widget.textDirection,
                 children: <Widget>[
-                  if (placeholder != null) placeholder,
+                  ?placeholder,
                   editableText
                 ],
               ),
@@ -2825,7 +2825,11 @@ class TextFieldState extends State<TextField>
               BorderRadius.circular(theme.radiusMd),
           color: (widget.filled ?? compTheme?.filled ?? false)
               ? theme.colorScheme.muted
-              : theme.colorScheme.input.scaleAlpha(0.3),
+              : switch (theme.style) {
+                  ShadcnStyle.vega => theme.colorScheme.background,
+                  ShadcnStyle.maia => theme.colorScheme.muted,
+                  _ => theme.colorScheme.input.scaleAlpha(0.3),
+                },
           border: effectiveBorder,
         );
 

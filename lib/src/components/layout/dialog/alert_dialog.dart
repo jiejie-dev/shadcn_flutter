@@ -79,7 +79,7 @@ class AlertDialog extends StatefulWidget {
 
   /// Barrier color for the modal backdrop.
   ///
-  /// Type: `Color?`. If null, defaults to black with 80% opacity.
+  /// Type: `Color?`. If null, defaults to black with 50% opacity.
   /// The color overlay applied behind the dialog content.
   final Color? barrierColor;
 
@@ -144,58 +144,93 @@ class _AlertDialogState extends State<AlertDialog> {
         themeData.density.baseContainerPadding * scaling;
     return ModalBackdrop(
       borderRadius: themeData.borderRadiusXxl,
-      barrierColor: widget.barrierColor ?? Colors.black.withValues(alpha: 0.8),
+      barrierColor: widget.barrierColor ?? Colors.black.withValues(alpha: 0.5),
       surfaceClip: ModalBackdrop.shouldClipSurface(
-          widget.surfaceOpacity ?? themeData.surfaceOpacity),
+        widget.surfaceOpacity ?? themeData.surfaceOpacity,
+      ),
       child: ModalContainer(
         fillColor: themeData.colorScheme.popover,
         filled: true,
         borderRadius: themeData.borderRadiusXxl,
         borderWidth: 1 * scaling,
-        borderColor: themeData.colorScheme.muted,
+        borderColor: themeData.colorScheme.border,
         padding:
             widget.padding ?? EdgeInsets.all(densityContainerPadding * 1.5),
         surfaceBlur: widget.surfaceBlur ?? themeData.surfaceBlur,
         surfaceOpacity: widget.surfaceOpacity ?? themeData.surfaceOpacity,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Flexible(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 440 * scaling),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final hasBody =
+                  widget.leading != null ||
+                  widget.trailing != null ||
+                  widget.title != null ||
+                  widget.content != null;
+              final hasActions = widget.actions?.isNotEmpty ?? false;
+              // Keep actions visible while reading. On short screens the actions
+              // can also scroll, starting at the primary (last) button.
+              final gap = hasBody && hasActions
+                  ? (densityGap * 2).clamp(0.0, constraints.maxHeight * 0.1)
+                  : 0.0;
+              return Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (widget.leading != null)
-                    widget.leading!.iconXLarge().iconMutedForeground(),
-                  if (widget.title != null || widget.content != null)
+                  if (hasBody)
                     Flexible(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (widget.title != null)
-                            widget.title!.large().semiBold(),
-                          if (widget.content != null)
-                            widget.content!.small().muted(),
-                        ],
-                      ).gap(densityGap),
+                      child: SingleChildScrollView(
+                        primary: false,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (widget.leading != null)
+                              widget.leading!
+                                  .iconXLarge()
+                                  .iconMutedForeground(),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (widget.title != null)
+                                    widget.title!.large().semiBold(),
+                                  if (widget.content != null)
+                                    widget.content!.small().muted(),
+                                ],
+                              ).gap(densityGap),
+                            ),
+                            if (widget.trailing != null)
+                              widget.trailing!
+                                  .iconXLarge()
+                                  .iconMutedForeground(),
+                          ],
+                        ).gap(densityGap * 2),
+                      ),
                     ),
-                  if (widget.trailing != null)
-                    widget.trailing!.iconXLarge().iconMutedForeground(),
+                  if (gap > 0) SizedBox(height: gap),
+                  if (hasActions)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: constraints.maxHeight * (hasBody ? 0.7 : 1),
+                      ),
+                      child: SingleChildScrollView(
+                        primary: false,
+                        reverse: true,
+                        child: OverflowBar(
+                          alignment: MainAxisAlignment.end,
+                          overflowAlignment: OverflowBarAlignment.end,
+                          spacing: densityGap,
+                          overflowSpacing: densityGap,
+                          children: widget.actions!,
+                        ),
+                      ),
+                    ),
                 ],
-              ).gap(densityGap * 2),
-            ),
-            if (widget.actions != null && widget.actions!.isNotEmpty)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                // children: widget.actions!,
-                children:
-                    join(widget.actions!, SizedBox(width: densityGap)).toList(),
-              ),
-          ],
-        ).gap(densityGap * 2),
+              );
+            },
+          ),
+        ),
       ),
     );
   }

@@ -200,15 +200,16 @@ class Tabs extends StatelessWidget {
       },
       child: MouseRegion(
         hitTestBehavior: HitTestBehavior.translucent,
-        cursor: SystemMouseCursors.basic,
+        cursor: SystemMouseCursors.click,
         child: AnimatedContainer(
           duration: const Duration(
             milliseconds: 50,
           ), // slightly faster than kDefaultDuration
-          alignment: Alignment.center,
+          alignment: expand ? Alignment.center : null,
           padding: tabPadding,
           decoration: BoxDecoration(
             color: i == index ? theme.colorScheme.background : null,
+            boxShadow: i == index ? theme.style.cardShadow : null,
             borderRadius: BorderRadius.circular(theme.radiusMd),
           ),
           child: (i == index ? child.foreground() : child.muted())
@@ -249,15 +250,17 @@ class Tabs extends StatelessWidget {
                 : borderRadius.resolve(Directionality.of(context)),
           ),
           padding: containerPadding,
-          child: IntrinsicHeight(
-            child: Row(
-              mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: expand
-                  ? children.map((e) => Expanded(child: e)).toList()
-                  : children,
-            ).muted(),
-          ),
+          child: expand
+              ? IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children.map((e) => Expanded(child: e)).toList(),
+                  ).muted(),
+                )
+              : Wrap(
+                  runSpacing: densityGap * 0.5,
+                  children: children,
+                ).muted(),
         );
       },
       childBuilder: _childBuilder,

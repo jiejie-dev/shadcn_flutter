@@ -14,10 +14,7 @@ class PaginationTheme extends ComponentThemeData {
   final bool? showLabel;
 
   /// Creates a [PaginationTheme].
-  const PaginationTheme({
-    this.gap,
-    this.showLabel,
-  });
+  const PaginationTheme({this.gap, this.showLabel});
 
   /// Returns a copy of this theme with the given fields replaced.
   PaginationTheme copyWith({
@@ -39,10 +36,7 @@ class PaginationTheme extends ComponentThemeData {
   }
 
   @override
-  int get hashCode => Object.hash(
-        gap,
-        showLabel,
-      );
+  int get hashCode => Object.hash(gap, showLabel);
 }
 
 /// A navigation widget for paginated content with comprehensive page controls.
@@ -202,7 +196,9 @@ class Pagination extends StatelessWidget {
         yield* List.generate(maxPages, (index) => index + 1);
       } else if (end > totalPages) {
         yield* List.generate(
-            maxPages, (index) => totalPages - maxPages + index + 1);
+          maxPages,
+          (index) => totalPages - maxPages + index + 1,
+        );
       } else {
         yield* List.generate(maxPages, (index) => start + index);
       }
@@ -246,7 +242,9 @@ class Pagination extends StatelessWidget {
   bool get hasMoreNextPages => lastShownPage < totalPages;
 
   Widget _buildPreviousLabel(
-      ShadcnLocalizations localizations, bool showLabel) {
+    ShadcnLocalizations localizations,
+    bool showLabel,
+  ) {
     if (showLabel) {
       return GhostButton(
         onPressed: hasPrevious ? () => onPageChanged(page - 1) : null,
@@ -256,7 +254,7 @@ class Pagination extends StatelessWidget {
     }
     return GhostButton(
       onPressed: hasPrevious ? () => onPageChanged(page - 1) : null,
-      child: const Icon(RadixIcons.chevronLeft).iconXSmall(),
+      child: Icon(RadixIcons.chevronLeft, semanticLabel: localizations.buttonPrevious).iconXSmall(),
     );
   }
 
@@ -270,7 +268,7 @@ class Pagination extends StatelessWidget {
     }
     return GhostButton(
       onPressed: hasNext ? () => onPageChanged(page + 1) : null,
-      child: const Icon(RadixIcons.chevronRight).iconXSmall(),
+      child: Icon(RadixIcons.chevronRight, semanticLabel: localizations.buttonNext).iconXSmall(),
     );
   }
 
@@ -280,58 +278,87 @@ class Pagination extends StatelessWidget {
     final scaling = theme.scaling;
     final compTheme = ComponentTheme.maybeOf<PaginationTheme>(context);
     final gap = styleValue(
-        widgetValue: this.gap,
-        themeValue: compTheme?.gap,
-        defaultValue: 4 * scaling);
-    final showLabel = styleValue(
-        widgetValue: this.showLabel,
-        themeValue: compTheme?.showLabel,
-        defaultValue: true);
+      widgetValue: this.gap,
+      themeValue: compTheme?.gap,
+      defaultValue: 4 * scaling,
+    );
+    final labelsEnabled = styleValue(
+      widgetValue: showLabel,
+      themeValue: compTheme?.showLabel,
+      defaultValue: true,
+    );
     ShadcnLocalizations localizations = ShadcnLocalizations.of(context);
-    return IntrinsicHeight(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!hidePreviousOnFirstPage || hasPrevious)
-            _buildPreviousLabel(localizations, showLabel),
-          if (hasMorePreviousPages) ...[
-            if (showSkipToFirstPage && firstShownPage - 1 > 1)
-              GhostButton(
-                onPressed: () => onPageChanged(1),
-                child: const Text('1'),
-              ),
-            GhostButton(
-              onPressed: () => onPageChanged(firstShownPage - 1),
-              child: const MoreDots(),
-            ),
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final em = MediaQuery.textScalerOf(context).scale(14 * scaling);
+        final padding = 2 * theme.density.baseContentPadding * scaling + gap;
+        final count = pages.length +
+            (hidePreviousOnFirstPage && !hasPrevious ? 0 : 1) +
+            (hideNextOnLastPage && !hasNext ? 0 : 1) +
+            (hasMorePreviousPages ? 1 : 0) +
+            (hasMoreNextPages ? 1 : 0) +
+            (showSkipToFirstPage && firstShownPage > 2 ? 1 : 0) +
+            (showSkipToLastPage && lastShownPage + 1 < totalPages ? 1 : 0);
+        final digits = totalPages.toString().length;
+        final compactWidth =
+            count * (padding + em * (digits < 2 ? 1 : digits * 0.6));
+        final summary = bounds.maxWidth < compactWidth;
+        final showLabel = labelsEnabled &&
+            bounds.maxWidth >=
+                compactWidth +
+                    (localizations.buttonPrevious.length +
+                            localizations.buttonNext.length +
+                            2) *
+                        em;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (!hidePreviousOnFirstPage || hasPrevious)
+              _buildPreviousLabel(localizations, showLabel),
+            if (summary)
+              Text('$page / $totalPages').small().medium()
+            else ...[
+              if (hasMorePreviousPages) ...[
+                if (showSkipToFirstPage && firstShownPage - 1 > 1)
+                  GhostButton(
+                    onPressed: () => onPageChanged(1),
+                    child: const Text('1'),
+                  ),
+                GhostButton(
+                  onPressed: () => onPageChanged(firstShownPage - 1),
+                  child: const MoreDots(),
+                ),
+              ],
+              for (final p in pages)
+                if (p == page)
+                  OutlineButton(
+                    onPressed: () => onPageChanged(p),
+                    child: Text('$p'),
+                  )
+                else
+                  GhostButton(
+                    onPressed: () => onPageChanged(p),
+                    child: Text('$p'),
+                  ),
+              if (hasMoreNextPages) ...[
+                GhostButton(
+                  onPressed: () => onPageChanged(lastShownPage + 1),
+                  child: const MoreDots(),
+                ),
+                if (showSkipToLastPage && lastShownPage + 1 < totalPages)
+                  GhostButton(
+                    onPressed: () => onPageChanged(totalPages),
+                    child: Text('$totalPages'),
+                  ),
+              ],
+            ],
+            if (!hideNextOnLastPage || hasNext)
+              _buildNextLabel(localizations, showLabel),
           ],
-          for (final p in pages)
-            if (p == page)
-              OutlineButton(
-                onPressed: () => onPageChanged(p),
-                child: Text('$p'),
-              )
-            else
-              GhostButton(
-                onPressed: () => onPageChanged(p),
-                child: Text('$p'),
-              ),
-          if (hasMoreNextPages) ...[
-            GhostButton(
-              onPressed: () => onPageChanged(lastShownPage + 1),
-              child: const MoreDots(),
-            ),
-            if (showSkipToLastPage && lastShownPage + 1 < totalPages)
-              GhostButton(
-                onPressed: () => onPageChanged(totalPages),
-                child: Text('$totalPages'),
-              ),
-          ],
-          if (!hideNextOnLastPage || hasNext)
-            _buildNextLabel(localizations, showLabel),
-        ],
-      ).gap(gap),
+        );
+      },
     );
   }
 }

@@ -3610,40 +3610,50 @@ IconThemeData _buttonMenuIconTheme(
 
 // PRIMARY
 Decoration _buttonPrimaryDecoration(
-    BuildContext context, Set<WidgetState> states) {
+  BuildContext context,
+  Set<WidgetState> states,
+) {
   var themeData = Theme.of(context);
-  if (states.contains(WidgetState.disabled)) {
-    return BoxDecoration(
-      color: themeData.colorScheme.mutedForeground,
-      borderRadius: BorderRadius.circular(themeData.radiusMd),
-    );
-  }
-  if (states.contains(WidgetState.hovered)) {
-    return BoxDecoration(
-      color: themeData.colorScheme.primary.scaleAlpha(0.8),
-      borderRadius: BorderRadius.circular(themeData.radiusMd),
-    );
-  }
+  final scheme = themeData.colorScheme;
+  final disabled = states.contains(WidgetState.disabled);
+  final pressed = states.contains(WidgetState.pressed);
+  final hovered = states.contains(WidgetState.hovered);
   return BoxDecoration(
-    color: themeData.colorScheme.primary,
+    color: disabled
+        ? scheme.muted
+        : scheme.primary.scaleAlpha(
+            pressed
+                ? 0.8
+                : hovered
+                    ? 0.9
+                    : 1,
+          ),
     borderRadius: BorderRadius.circular(themeData.radiusMd),
+    boxShadow: disabled || pressed ? null : themeData.style.cardShadow,
   );
 }
 
+Color _primaryForeground(ThemeData theme, Set<WidgetState> states) =>
+    states.contains(WidgetState.disabled)
+        ? theme.colorScheme.mutedForeground
+        : theme.colorScheme.primaryForeground;
+
 TextStyle _buttonPrimaryTextStyle(
-    BuildContext context, Set<WidgetState> states) {
+  BuildContext context,
+  Set<WidgetState> states,
+) {
   var themeData = Theme.of(context);
-  return themeData.typography.small.merge(themeData.typography.medium).copyWith(
-        color: themeData.colorScheme.primaryForeground,
-      );
+  return themeData.typography.small
+      .merge(themeData.typography.medium)
+      .copyWith(color: _primaryForeground(themeData, states));
 }
 
 IconThemeData _buttonPrimaryIconTheme(
-    BuildContext context, Set<WidgetState> states) {
+  BuildContext context,
+  Set<WidgetState> states,
+) {
   var themeData = Theme.of(context);
-  return IconThemeData(
-    color: themeData.colorScheme.primaryForeground,
-  );
+  return IconThemeData(color: _primaryForeground(themeData, states));
 }
 
 // SECONDARY
@@ -5448,7 +5458,10 @@ class CardButton extends StatelessWidget {
 /// App-wide spacing override for icon buttons. Explicit compact densities keep
 /// their own spacing; ordinary text buttons are unaffected.
 class IconButtonTheme extends ComponentThemeData {
+  /// Multiplier applied to the standard icon button padding.
   final double paddingScale;
+
+  /// Creates an icon button spacing override.
   const IconButtonTheme({this.paddingScale = 1});
   @override
   bool operator ==(Object other) =>

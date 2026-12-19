@@ -1745,8 +1745,10 @@ class _ThemePageState extends State<ThemePage> {
   }
 
   String buildCode() {
-    final isDefaultScheme = isDark && baseKey == 'slate' && accentKey == 'base';
-    final isDefaultTheme = isDefaultScheme &&
+    final style = Theme.of(context).style;
+    final isDefaultScheme = !isDark && baseKey == 'slate' && accentKey == 'base';
+    final isDefaultTheme = style == ShadcnStyle.newYork &&
+        isDefaultScheme &&
         radius == 0.5 &&
         density == Density.defaultDensity &&
         surfaceOpacity == 1.0 &&
@@ -1771,13 +1773,16 @@ class _ThemePageState extends State<ThemePage> {
     }
 
     final themeLines = <String>[];
+    if (style != ShadcnStyle.newYork) {
+      themeLines.add('\t\tstyle: ShadcnStyle.${style.name},');
+    }
     if (!isDefaultScheme) {
       themeLines.add('\t\tcolorScheme: ${_schemeCode()},');
     }
-    if (radius != 0.5) {
+    if (radius != style.radius) {
       themeLines.add('\t\tradius: $radius,');
     }
-    if (density != Density.defaultDensity) {
+    if (density != style.density) {
       themeLines.add('\t\tdensity: ${_densityCode()},');
     }
     if (surfaceOpacity != 1.0) {

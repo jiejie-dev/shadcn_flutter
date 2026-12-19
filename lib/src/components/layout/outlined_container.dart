@@ -307,7 +307,7 @@ class _OutlinedContainerState extends State<OutlinedContainer> {
       backgroundColor = backgroundColor.scaleAlpha(surfaceOpacity);
     }
     final borderColor = styleValue(
-      defaultValue: theme.colorScheme.muted,
+      defaultValue: theme.colorScheme.border,
       themeValue: compTheme?.borderColor,
       widgetValue: widget.borderColor,
     );

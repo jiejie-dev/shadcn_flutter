@@ -116,13 +116,16 @@ class Typography {
   /// Creates a typography with Geist font family.
   const Typography.geist({
     this.sans =
-        const TextStyle(fontFamily: 'GeistSans', package: 'shadcn_flutter'),
+        const TextStyle(
+          fontFamily: 'packages/shadcn_flutter/GeistSans',
+          fontFamilyFallback: ['PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC'],
+        ),
     this.mono =
         const TextStyle(fontFamily: 'GeistMono', package: 'shadcn_flutter'),
     this.xSmall = const TextStyle(fontSize: 12),
-    this.small = const TextStyle(fontSize: 14),
-    this.base = const TextStyle(fontSize: 16),
-    this.large = const TextStyle(fontSize: 18),
+    this.small = const TextStyle(fontSize: 14, height: 1.5),
+    this.base = const TextStyle(fontSize: 16, height: 1.5),
+    this.large = const TextStyle(fontSize: 18, height: 1.4),
     this.xLarge = const TextStyle(fontSize: 20),
     this.x2Large = const TextStyle(fontSize: 24),
     this.x3Large = const TextStyle(fontSize: 30),

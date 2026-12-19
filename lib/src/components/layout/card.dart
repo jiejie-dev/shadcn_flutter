@@ -298,7 +298,7 @@ class Card extends StatelessWidget {
     final boxShadow = styleValue(
       widgetValue: this.boxShadow,
       themeValue: compTheme?.boxShadow,
-      defaultValue: null,
+      defaultValue: theme.style.cardShadow,
     );
     final surfaceOpacity = styleValue(
       widgetValue: this.surfaceOpacity,

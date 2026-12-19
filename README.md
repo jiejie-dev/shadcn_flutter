@@ -184,12 +184,12 @@ Yes. Free to use for personal and commercial projects. No attribution required.
 </details>
 
 <details>
-<summary><strong>Can I choose between Default and New York styles?</strong></summary>
+<summary><strong>How do I switch component styles?</strong></summary>
 
-This package currently supports the New York style. If you need the default
-style of shadcn/ui, consider this package:
-[flutter-shadcn-ui](https://github.com/nank1ro/flutter-shadcn-ui) by
-[@nank1ro](https://x.com/nank1ro).
+Use `ThemeData(style: ShadcnStyle.nova)` or `ThemeData.dark(style: ShadcnStyle.maia)`.
+The four Flutter presets are `newYork` (default), `nova`, `maia` and `vega`.
+They are inspired by shadcn/ui, with independent color and typography settings.
+Explicit radius and density take precedence. Compare them in Docs → Styles.
 
 </details>
 
