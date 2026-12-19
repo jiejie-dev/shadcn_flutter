@@ -1,3 +1,10 @@
+## 0.2.3
+
+ - **FIX**(shadcn_flutter): 修复弹层空闲刷新并校正跨平台动画与尺寸测试.
+ - **FEAT**(shadcn_flutter): 支持调整日期和时间选择器的按钮密度.
+ - **FEAT**(shadcn_flutter): 新增品牌交互色阶、对比预览和视觉回归测试.
+ - **FEAT**(shadcn_flutter): 新增三种组件风格和对比预览并优化响应式布局.
+
 ## 0.2.2
 
  - **FIX**(shadcn_flutter): 支持内置窗口关闭回调与弹窗导航作用域.
