@@ -275,6 +275,15 @@ class ThemeData {
       (style == ShadcnStyle.felorx && density == ComponentDensity.compact.resolve() ? 1 : 0));
   final Density? _density;
 
+  /// Keep small controls reachable even with an explicit compact preference.
+  /// The visual icon size and the parent's hard constraints still take priority.
+  double get minimumTouchTarget => style == ShadcnStyle.felorx &&
+          (usesTouchDensity ||
+              ComponentDensity.automatic.resolve(platform: _platform) ==
+                  ComponentDensity.comfortable.resolve())
+      ? 44
+      : 0;
+
   /// Creates a [ThemeData] with light color scheme.
   ///
   /// Parameters:

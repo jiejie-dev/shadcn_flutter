@@ -117,7 +117,7 @@ Widget _sample(String family, ShadcnStyle style, ColorScheme palette) {
 void main() {
   setUpAll(_fonts);
   for (final dark in [false, true]) {
-    testWidgets('七种语言在四种风格下的紧凑控件与菜单 dark=$dark', (tester) async {
+    testWidgets('七种语言在五种风格下的紧凑控件与菜单 dark=$dark', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1200, 1800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final palette = dark ? ColorSchemes.darkZinc : ColorSchemes.lightZinc;

@@ -693,7 +693,7 @@ class _MenuButtonState extends State<MenuButton> {
                       builder: (context, child) {
                         final theme = Theme.of(context);
                         final densityGap = theme.density.baseGap * scaling;
-                        return Button(
+                        final button = Button(
                           disableFocusOutline: true,
                           alignment: menuGroupData.direction == Axis.vertical
                               ? AlignmentDirectional.centerStart
@@ -783,6 +783,17 @@ class _MenuButtonState extends State<MenuButton> {
                             }
                           },
                           child: widget.child,
+                        );
+                        if (menuBarData != null ||
+                            menuGroupData.direction != Axis.vertical ||
+                            theme.minimumTouchTarget == 0) {
+                          return button;
+                        }
+                        return ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: theme.minimumTouchTarget,
+                          ),
+                          child: button,
                         );
                       }),
                 ),

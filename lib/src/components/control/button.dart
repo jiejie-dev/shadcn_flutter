@@ -5851,7 +5851,7 @@ class IconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Button(
+    final button = Button(
       onPressed: onPressed,
       enabled: enabled,
       leading: leading,
@@ -5889,6 +5889,12 @@ class IconButton extends StatelessWidget {
       onSecondaryLongPress: onSecondaryLongPress,
       onTertiaryLongPress: onTertiaryLongPress,
       child: icon,
+    );
+    final target = Theme.of(context).minimumTouchTarget;
+    if (target == 0 || leading != null || trailing != null) return button;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: target, minHeight: target),
+      child: button,
     );
   }
 }

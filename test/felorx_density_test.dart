@@ -2,6 +2,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
+  testWidgets('触控密度和移动紧凑模式均保留图标按钮边缘点击', (tester) async {
+    var taps = 0;
+    for (final density in ComponentDensity.values) {
+      for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {
+        final theme = ThemeData(
+          style: ShadcnStyle.felorx,
+          platform: platform,
+          density: density.resolve(platform: platform),
+        );
+        await tester.pumpWidget(
+          ShadcnApp(
+            theme: theme,
+            home: Center(
+              child: IconButton.ghost(
+                density: ButtonDensity.iconDense,
+                icon: const Icon(Icons.close, size: 16),
+                onPressed: () => taps++,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final rect = tester.getRect(find.byType(IconButton));
+        expect(tester.getSize(find.byIcon(Icons.close)), const Size.square(16));
+        if (platform == TargetPlatform.android ||
+            density == ComponentDensity.comfortable) {
+          expect(rect.size, const Size.square(44));
+          final before = taps;
+          await tester.tapAt(rect.topLeft + const Offset(2, 2));
+          await tester.pumpAndSettle();
+          expect(taps, before + 1);
+        } else {
+          expect(rect.width, lessThan(44));
+        }
+      }
+    }
+  });
+
   test('自动密度遵循平台、主指针和显式配置', () {
     const auto = ComponentDensity.automatic;
     final compact = ComponentDensity.compact.resolve();
