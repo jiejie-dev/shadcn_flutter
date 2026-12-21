@@ -12,7 +12,7 @@ void main() {
           home: Scaffold(
               child: SingleChildScrollView(child: AlignmentPreview()))));
       await tester.pumpAndSettle();
-      expect(find.byType(EditableText), findsNWidgets(8));
+      expect(find.byType(EditableText), findsNWidgets(2 * ShadcnStyle.values.length));
       Future<void> choose(String text) async {
         await tester.tap(find.text(text).first);
         await tester.pumpAndSettle();

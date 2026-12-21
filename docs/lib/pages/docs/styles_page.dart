@@ -41,6 +41,9 @@ class _StylesPageState extends State<StylesPage> {
         children: [
           const Text('组件风格').h1(),
           Wrap(spacing: 8, runSpacing: 8, children: [
+            PrimaryButton(
+                onPressed: () => context.goNamed('style-matrix'),
+                child: const Text('桌面与移动风格对比')),
             OutlineButton(
                 onPressed: () => context.goNamed('color-contrast'),
                 child: const Text('对比交互色')),

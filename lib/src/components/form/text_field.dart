@@ -2823,7 +2823,7 @@ class TextFieldState extends State<TextField>
           color: (widget.filled ?? compTheme?.filled ?? false)
               ? theme.colorScheme.muted
               : switch (theme.style) {
-                  ShadcnStyle.vega => theme.colorScheme.background,
+                  ShadcnStyle.vega || ShadcnStyle.felorx => theme.colorScheme.background,
                   ShadcnStyle.maia => theme.colorScheme.muted,
                   _ => theme.colorScheme.input.scaleAlpha(0.3),
                 },
@@ -2855,7 +2855,6 @@ class TextFieldState extends State<TextField>
             const SpellCheckConfiguration.disabled();
 
     final scaling = theme.scaling;
-    final densityGap = theme.density.baseGap * scaling;
     final densityContentPadding = theme.density.baseContentPadding * scaling;
     final textDirection = widget.textDirection ?? Directionality.of(context);
     final Widget editable = RepaintBoundary(
@@ -2943,7 +2942,7 @@ class TextFieldState extends State<TextField>
         compTheme?.padding ??
         EdgeInsets.symmetric(
           horizontal: densityContentPadding * 0.75,
-          vertical: densityGap,
+          vertical: theme.fieldVerticalPadding,
         );
     final insets = resolveEdgeInsets(padding, densityContentPadding)
         .resolve(textDirection);

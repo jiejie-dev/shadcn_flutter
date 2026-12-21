@@ -3576,6 +3576,12 @@ EdgeInsets _buttonMenuPadding(BuildContext context, Set<WidgetState> states) {
   final scaling = theme.scaling;
   final baseContentPadding = theme.density.baseContentPadding * scaling;
   final baseGap = theme.density.baseGap * scaling;
+  if (theme.style == ShadcnStyle.felorx) {
+    return EdgeInsets.symmetric(
+      horizontal: baseContentPadding * 0.75,
+      vertical: theme.usesTouchDensity ? baseGap : baseGap * 0.85,
+    );
+  }
   final menuGroupData = Data.maybeOf<MenuGroupData>(context);
   if (menuGroupData != null && menuGroupData.direction == Axis.horizontal) {
     return EdgeInsets.symmetric(

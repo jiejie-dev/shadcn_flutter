@@ -3,6 +3,9 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'primary_pointer.dart'
+    if (dart.library.js_interop) 'primary_pointer_web.dart';
+
 /// Defines scaling behavior for adaptive layouts.
 ///
 /// Provides different scaling strategies for text and icons.
@@ -93,8 +96,8 @@ class AdaptiveScaling {
 class AdaptiveScaler extends StatelessWidget {
   /// Gets the default adaptive scaling for the current context.
   ///
-  /// Returns [AdaptiveScaling.mobile] for iOS/Android platforms,
-  /// [AdaptiveScaling.desktop] for other platforms.
+  /// Felorx uses density-aware scaling. Other styles retain the mobile
+  /// scaling preset on iOS and Android.
   static AdaptiveScaling defaultScalingOf(BuildContext context) {
     final theme = Theme.of(context);
     return defaultScaling(theme);
@@ -102,9 +105,16 @@ class AdaptiveScaler extends StatelessWidget {
 
   /// Gets the default adaptive scaling for the given theme.
   ///
-  /// Returns [AdaptiveScaling.mobile] for iOS/Android platforms,
-  /// [AdaptiveScaling.desktop] for other platforms.
+  /// Felorx uses density-aware scaling. Other styles retain the mobile
+  /// scaling preset on iOS and Android.
   static AdaptiveScaling defaultScaling(ThemeData theme) {
+    // Felorx sizes touch controls through density, without a second 1.25x
+    // enlargement of padding, radii and type.
+    if (theme.style == ShadcnStyle.felorx) {
+      return theme.usesTouchDensity
+          ? const AdaptiveScaling.only(textScaling: 15 / 14)
+          : AdaptiveScaling.desktop;
+    }
     switch (theme.platform) {
       case TargetPlatform.iOS:
       case TargetPlatform.android:
@@ -141,6 +151,37 @@ class AdaptiveScaler extends StatelessWidget {
   }
 }
 
+/// Spacing presets for controls, independent of the layout breakpoint.
+/// Pass a resolved value to ThemeData.density to override any style.
+enum ComponentDensity {
+  /// Follow the primary pointer on the web or the operating system.
+  automatic,
+  /// Pointer and keyboard workspaces.
+  compact,
+  /// Regular spacing.
+  standard,
+  /// Direct touch input.
+  comfortable;
+
+  /// Explicit device simulations take priority over the browser environment.
+  Density resolve({TargetPlatform? platform, bool? coarsePointer}) {
+    if (this == automatic) {
+      final coarse = coarsePointer ?? (platform == null ? primaryPointerIsCoarse : null);
+      final target = platform ?? defaultTargetPlatform;
+      final touch = coarse ?? (target == TargetPlatform.iOS ||
+          target == TargetPlatform.android || target == TargetPlatform.fuchsia);
+      return (touch ? comfortable : compact).resolve();
+    }
+    if (this == compact) {
+      return const Density(baseContainerPadding: 16, baseGap: 6.5, baseContentPadding: 14);
+    }
+    if (this == comfortable) {
+      return const Density(baseContainerPadding: 18, baseGap: 10.75, baseContentPadding: 17.5);
+    }
+    return Density.defaultDensity;
+  }
+}
+
 /// Geometry presets. Color schemes and font families remain independent.
 enum ShadcnStyle {
   /// Original spacing and flat surfaces.
@@ -150,7 +191,9 @@ enum ShadcnStyle {
   /// Roomier controls and soft, rounded surfaces.
   maia('Maia', 0.8, Density.spaciousDensity),
   /// Balanced controls with lightly elevated cards.
-  vega('Vega', 0.625, Density.defaultDensity);
+  vega('Vega', 0.625, Density.defaultDensity),
+  /// Consistent contours with device-aware spacing.
+  felorx('Felorx', 16 / 21, null);
 
   /// Display name for style selectors.
   final String label;
@@ -159,11 +202,20 @@ enum ShadcnStyle {
   final double radius;
 
   /// Default gaps and padding for this style.
-  final Density density;
-  const ShadcnStyle(this.label, this.radius, this.density);
+  Density get density => densityFor(null);
+
+  /// Resolve the style for a target platform, including simulated devices.
+  Density densityFor(TargetPlatform? platform) =>
+      _density ?? ComponentDensity.automatic.resolve(platform: platform);
+  final Density? _density;
+  const ShadcnStyle(this.label, this.radius, this._density);
 
   /// Subtle elevation for raised surfaces, independent of the palette.
   List<BoxShadow>? get cardShadow => switch (this) {
+        felorx => const [
+            BoxShadow(color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1)),
+            BoxShadow(color: Color(0x08000000), blurRadius: 8, offset: Offset(0, 3)),
+          ],
         vega => const [
             BoxShadow(
                 color: Color(0x12000000), blurRadius: 3, offset: Offset(0, 1)),
@@ -212,7 +264,15 @@ class ThemeData {
   final bool? enableFeedback;
 
   /// Density settings that scale spacing and padding.
-  Density get density => _density ?? style.density;
+  Density get density => _density ?? style.densityFor(_platform);
+
+  /// Whether Felorx should provide larger touch targets.
+  bool get usesTouchDensity => style == ShadcnStyle.felorx &&
+      density == ComponentDensity.comfortable.resolve();
+
+  /// Let short pointer fields breathe while keeping touch fields at button height.
+  double get fieldVerticalPadding => scaling * (density.baseGap +
+      (style == ShadcnStyle.felorx && density == ComponentDensity.compact.resolve() ? 1 : 0));
   final Density? _density;
 
   /// Creates a [ThemeData] with light color scheme.
@@ -404,6 +464,7 @@ class ThemeData {
     if (identical(this, other)) return true;
 
     return other is ThemeData &&
+        other.platform == platform &&
         other.style == style &&
         other.colorScheme == colorScheme &&
         other.typography == typography &&
@@ -419,6 +480,7 @@ class ThemeData {
   @override
   int get hashCode {
     return Object.hash(
+      platform,
       style,
       colorScheme,
       typography,

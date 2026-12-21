@@ -37,7 +37,7 @@ void main() {
 
   for (final dark in [false, true]) {
     testWidgets('印地语、泰语和阿拉伯语按钮的字形、附标与方向 dark=$dark', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(800, 720));
+      await tester.binding.setSurfaceSize(const Size(800, 880));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final palette = dark ? ColorSchemes.darkZinc : ColorSchemes.lightZinc;
       const key = ValueKey('multilingual-buttons');

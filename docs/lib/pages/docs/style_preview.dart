@@ -136,6 +136,7 @@ class _ExampleState extends State<_Example> {
                           ShadcnStyle.nova => '紧凑 · 小间距',
                           ShadcnStyle.maia => '柔和 · 大圆角',
                           ShadcnStyle.vega => '均衡 · 轻阴影',
+                          ShadcnStyle.felorx => '自适应 · 双层柔光',
                         })
                             .small()
                             .muted(),

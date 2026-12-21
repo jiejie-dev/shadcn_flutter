@@ -396,6 +396,7 @@ class _SwitchState extends State<Switch> with FormValueSupplier<bool, Switch> {
       borderRadius: optionallyResolveBorderRadius(context, borderRadius) ??
           BorderRadius.circular(theme.radiusXl),
       child: GestureDetector(
+        behavior: theme.usesTouchDensity ? HitTestBehavior.opaque : null,
         onTap: _enabled
             ? () {
                 widget.onChanged?.call(!widget.value);
@@ -423,57 +424,65 @@ class _SwitchState extends State<Switch> with FormValueSupplier<bool, Switch> {
           mouseCursor: _enabled
               ? SystemMouseCursors.basic
               : SystemMouseCursors.forbidden,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.leading != null)
-                ControlLabel(child: widget.leading!),
-              if (widget.leading != null) SizedBox(width: gap),
-              AnimatedContainer(
-                duration: kSwitchDuration,
-                width: (32 + 4) * scaling,
-                height: (16 + 4) * scaling,
-                padding: EdgeInsets.all(densityGap * 0.25),
-                decoration: BoxDecoration(
-                  borderRadius:
-                      optionallyResolveBorderRadius(context, borderRadius) ??
-                          BorderRadius.circular(theme.radiusXl),
-                  color: !_enabled
-                      ? theme.colorScheme.muted
-                      : widget.value
-                          ? activeColor
-                          : inactiveColor,
-                ),
-                child: Stack(
-                  children: [
-                    AnimatedPositioned(
-                      duration: kSwitchDuration,
-                      curve: Curves.easeInOut,
-                      left: widget.value ? 16 * scaling : 0,
-                      top: 0,
-                      bottom: 0,
-                      child: AspectRatio(
-                        aspectRatio: 1,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(theme.radiusLg),
-                            color: !_enabled
-                                ? theme.colorScheme.mutedForeground
-                                : widget.value
-                                    ? activeThumbColor
-                                    : inactiveThumbColor,
+          child: ConstrainedBox(
+            constraints: theme.usesTouchDensity
+                ? BoxConstraints(minHeight: 44 * scaling, minWidth: 44 * scaling)
+                : const BoxConstraints(),
+            child: Row(
+              mainAxisAlignment: theme.usesTouchDensity
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.leading != null)
+                  ControlLabel(child: widget.leading!),
+                if (widget.leading != null) SizedBox(width: gap),
+                AnimatedContainer(
+                  duration: kSwitchDuration,
+                  width: (32 + 4) * scaling,
+                  height: (16 + 4) * scaling,
+                  padding: EdgeInsets.all(densityGap * 0.25),
+                  decoration: BoxDecoration(
+                    borderRadius:
+                        optionallyResolveBorderRadius(context, borderRadius) ??
+                            BorderRadius.circular(theme.radiusXl),
+                    color: !_enabled
+                        ? theme.colorScheme.muted
+                        : widget.value
+                            ? activeColor
+                            : inactiveColor,
+                  ),
+                  child: Stack(
+                    children: [
+                      AnimatedPositioned(
+                        duration: kSwitchDuration,
+                        curve: Curves.easeInOut,
+                        left: widget.value ? 16 * scaling : 0,
+                        top: 0,
+                        bottom: 0,
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(theme.radiusLg),
+                              color: !_enabled
+                                  ? theme.colorScheme.mutedForeground
+                                  : widget.value
+                                      ? activeThumbColor
+                                      : inactiveThumbColor,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              if (widget.trailing != null) SizedBox(width: gap),
-              if (widget.trailing != null)
-                ControlLabel(child: widget.trailing!),
-            ],
+                if (widget.trailing != null) SizedBox(width: gap),
+                if (widget.trailing != null)
+                  ControlLabel(child: widget.trailing!),
+              ],
+            ),
           ),
         ),
       ),

@@ -1275,7 +1275,11 @@ class _ThemePageState extends State<ThemePage> {
         .firstWhere((entry) => entry.value == radius,
             orElse: () => const MapEntry('Default', 0.5))
         .key;
-    final densityKey = _densityOptions.entries
+    final densityOptions = {
+      if (state.style == ShadcnStyle.felorx) 'Auto': state.style.density,
+      ..._densityOptions,
+    };
+    final densityKey = densityOptions.entries
         .firstWhere((entry) => entry.value == density,
             orElse: () => const MapEntry('Default', Density.defaultDensity))
         .key;
@@ -1455,7 +1459,7 @@ class _ThemePageState extends State<ThemePage> {
             value: densityKey,
             onChanged: (value) {
               if (value == null) return;
-              final nextDensity = _densityOptions[value];
+              final nextDensity = densityOptions[value];
               if (nextDensity == null) return;
               _updateDensity(state, nextDensity);
             },
@@ -1465,7 +1469,7 @@ class _ThemePageState extends State<ThemePage> {
             popup: SelectPopup(
               items: SelectItemList(
                 children: [
-                  for (final entry in _densityOptions.entries)
+                  for (final entry in densityOptions.entries)
                     SelectItemButton(
                       value: entry.key,
                       child: Row(

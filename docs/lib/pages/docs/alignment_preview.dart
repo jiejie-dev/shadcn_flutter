@@ -91,9 +91,9 @@ class _AlignmentPreviewState extends State<AlignmentPreview> {
       LayoutBuilder(builder: (context, bounds) {
         final count = styles.length == 1 || bounds.maxWidth < 512
             ? 1
-            : bounds.maxWidth < 1040
+            : bounds.maxWidth < 1280
                 ? 2
-                : 4;
+                : styles.length;
         final width = (bounds.maxWidth - 12 * (count - 1)) / count;
         return Wrap(spacing: 12, runSpacing: 12, children: [
           for (final v in styles)

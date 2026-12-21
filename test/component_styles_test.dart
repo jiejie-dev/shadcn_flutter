@@ -96,7 +96,7 @@ void main() {
       }
     });
 
-    testWidgets('四种风格的按钮、表单和卡片 dark=$dark', (tester) async {
+    testWidgets('五种风格的按钮、表单和卡片 dark=$dark', (tester) async {
       final fonts = FontLoader('packages/shadcn_flutter/GeistSans');
       for (final weight in ['Regular', 'Medium', 'SemiBold']) {
         fonts.addFont(
@@ -106,6 +106,8 @@ void main() {
         );
       }
       await fonts.load();
+      await tester.binding.setSurfaceSize(const Size(1040, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       const key = ValueKey('styles');
       await tester.pumpWidget(
         SimpleApp(

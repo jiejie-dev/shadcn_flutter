@@ -86,6 +86,7 @@ import 'package:docs/pages/docs/state_management_page.dart';
 import 'package:docs/pages/docs/styles_page.dart';
 import 'package:docs/pages/docs/color_contrast_page.dart';
 import 'package:docs/pages/docs/alignment_page.dart';
+import 'package:docs/pages/docs/style_matrix.dart';
 import 'package:docs/pages/docs/theme_page.dart';
 import 'package:docs/pages/docs/typography_page.dart';
 import 'package:docs/pages/docs/web_preloader_page.dart';
@@ -256,6 +257,11 @@ class MyAppState extends State<MyApp> {
       path: '/installation',
       builder: (context, state) => const InstallationPage(),
       name: 'installation',
+    ),
+    GoRoute(
+      path: '/style-matrix',
+      builder: (context, state) => const StyleMatrixPage(),
+      name: 'style-matrix',
     ),
     GoRoute(
       path: '/alignment',
@@ -926,10 +932,15 @@ class MyAppState extends State<MyApp> {
 
   void changeDensity(Density density) {
     final key = _styleKey(style, 'density');
+    final automatic = style == ShadcnStyle.felorx && density == style.density;
     setState(() {
       this.density = density;
       SharedPreferences.getInstance().then((prefs) {
-        prefs.setString(key, _densityKeyFromValue(density));
+        if (automatic) {
+          prefs.remove(key);
+        } else {
+          prefs.setString(key, _densityKeyFromValue(density));
+        }
       });
     });
   }
@@ -969,23 +980,31 @@ class MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = ThemeData(
+      style: style,
+      colorScheme: colorScheme,
+      radius: radius,
+      density: density,
+      surfaceBlur: surfaceBlur,
+      surfaceOpacity: surfaceOpacity,
+    );
     return Data.inherit(
       data: this,
       child: ShadcnApp.router(
         routerConfig: router,
         debugShowCheckedModeBanner: false,
         title: 'shadcn/ui Flutter',
-        scaling: AdaptiveScaling(scaling),
+        scaling: style == ShadcnStyle.felorx
+            ? AdaptiveScaling.only(
+                sizeScaling: scaling,
+                radiusScaling: scaling,
+                textScaling:
+                    scaling * AdaptiveScaler.defaultScaling(theme).textScaling,
+              )
+            : AdaptiveScaling(scaling),
         enableScrollInterception: true,
         // popoverHandler: DialogOverlayHandler(),
-        theme: ThemeData(
-          style: style,
-          colorScheme: colorScheme,
-          radius: radius,
-          density: density,
-          surfaceBlur: surfaceBlur,
-          surfaceOpacity: surfaceOpacity,
-        ),
+        theme: theme,
       ),
     );
   }

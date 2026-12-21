@@ -675,15 +675,16 @@ class ShadcnLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var appScaling = scaling ?? AdaptiveScaler.defaultScaling(theme);
     var platformBrightness = MediaQuery.platformBrightnessOf(context);
     var mobileMode = isMobile(theme.platform);
     var hasShadcnApp = Data.maybeOf<_ShadcnAppState>(context) != null;
-    final scaledTheme = themeMode == ThemeMode.dark ||
+    final activeTheme = themeMode == ThemeMode.dark ||
             (themeMode == ThemeMode.system &&
                 platformBrightness == Brightness.dark)
-        ? appScaling.scale(darkTheme ?? theme)
-        : appScaling.scale(theme);
+        ? darkTheme ?? theme
+        : theme;
+    final scaledTheme = (scaling ?? AdaptiveScaler.defaultScaling(activeTheme))
+        .scale(activeTheme);
     return OverlayManagerLayer(
       menuHandler: menuHandler ??
           (mobileMode

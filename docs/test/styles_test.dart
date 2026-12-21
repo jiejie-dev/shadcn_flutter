@@ -47,7 +47,7 @@ void main() {
         findsOneWidget);
   });
 
-  testWidgets('四种风格在 320 宽和双倍字号下均能弹出并关闭确认框', (tester) async {
+  testWidgets('五种风格在 320 宽和双倍字号下均能弹出并关闭确认框', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1340, 1500);
     addTearDown(tester.view.reset);

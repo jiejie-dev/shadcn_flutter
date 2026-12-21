@@ -1193,7 +1193,12 @@ class SelectState<T> extends State<Select<T>>
     final densityGap = theme.density.baseGap * scaling;
     final baseStyle =
         widget.filled ? ButtonVariance.secondary : ButtonVariance.outline;
-    final insets = _padding ?? baseStyle.padding(context, const {});
+    final insets = _padding ?? (theme.style == ShadcnStyle.felorx
+        ? EdgeInsets.symmetric(
+            horizontal: theme.density.baseContentPadding * scaling,
+            vertical: theme.fieldVerticalPadding,
+          )
+        : baseStyle.padding(context, const {}));
     var enabled = widget.enabled ?? widget.onChanged != null;
     return IntrinsicWidth(
       child: ConstrainedBox(

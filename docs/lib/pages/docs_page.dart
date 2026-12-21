@@ -152,6 +152,7 @@ class DocsPageState extends State<DocsPage> {
           ShadcnDocsPage('Styles', 'styles', ShadcnFeatureTag.newFeature),
           ShadcnDocsPage('Theme', 'theme'),
           ShadcnDocsPage('Typography', 'typography'),
+          ShadcnDocsPage('桌面与移动风格', 'style-matrix', ShadcnFeatureTag.newFeature),
           ShadcnDocsPage('文字排版与对齐', 'alignment', ShadcnFeatureTag.newFeature),
           ShadcnDocsPage('Layout', 'layout'),
           ShadcnDocsPage('Web Preloader', 'web_preloader'),

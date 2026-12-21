@@ -44,11 +44,13 @@ void main() {
         final label = find.text(value);
         final button = find.ancestor(of: label, matching: find.byType(Button));
         final rect = tester.getRect(button);
+        final effective = Theme.of(tester.element(label));
+        final small = effective.typography.small;
         expect(
           rect.height,
           value == '确定'
-              ? (21 + theme.density.baseGap * 2) *
-                    Theme.of(tester.element(label)).scaling
+              ? small.fontSize! * small.height! +
+                    effective.density.baseGap * 2 * effective.scaling
               : 32,
         );
         expect(tester.getCenter(label).dy, closeTo(rect.center.dy, .01));
