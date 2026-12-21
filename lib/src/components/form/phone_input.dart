@@ -2,6 +2,7 @@ import 'package:country_flags/country_flags.dart';
 import 'package:flutter/services.dart';
 
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// Represents a phone number with country code information.
 ///
@@ -425,7 +426,7 @@ class _PhoneInputState extends State<PhoneInput>
                       themeValue: componentTheme?.flagGap,
                     ),
                   ),
-                  Text(item.dialCode),
+                  ControlLabel(child: Text(item.dialCode)),
                 ],
               );
             },
@@ -471,14 +472,14 @@ class _PhoneInputState extends State<PhoneInput>
                                 themeValue: componentTheme?.flagGap,
                               ),
                             ),
-                            Expanded(child: Text(country.name)),
+                            Expanded(child: ControlLabel(child: Text(country.name))),
                             Gap(
                               styleValue(
                                 defaultValue: 16 * theme.scaling,
                                 themeValue: componentTheme?.countryGap,
                               ),
                             ),
-                            Text(country.dialCode).muted(),
+                            ControlLabel(child: Text(country.dialCode)).muted(),
                           ],
                         ),
                       ),

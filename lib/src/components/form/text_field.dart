@@ -1,7 +1,7 @@
 // This file contains mostly patches from another package/sdk
 // due to changes that need to be made but cannot be done normally
 import 'dart:math';
-import 'dart:ui' as ui show BoxHeightStyle, BoxWidthStyle;
+import 'dart:ui' as ui show BoxHeightStyle, BoxWidthStyle, kTextHeightNone;
 
 import 'package:flutter/cupertino.dart'
     show
@@ -14,6 +14,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/src/components/layout/hidden.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 import '../../../shadcn_flutter.dart';
 
@@ -2338,15 +2339,11 @@ class TextFieldState extends State<TextField>
     return widget.placeholder != null || widget.features.isNotEmpty;
   }
 
-  // Provide default behavior if widget.textAlignVertical is not set.
-  // CupertinoTextField has top alignment by default, unless it has decoration
-  // like a prefix or suffix, in which case it's aligned to the center.
-  TextAlignVertical get _textAlignVertical {
-    if (widget.textAlignVertical != null) {
-      return widget.textAlignVertical!;
-    }
-    return _hasDecoration ? TextAlignVertical.center : TextAlignVertical.top;
-  }
+  bool get _singleLine =>
+      !widget.expands && widget.maxLines == 1 && (widget.minLines ?? 1) == 1;
+
+  TextAlignVertical get _textAlignVertical => widget.textAlignVertical ??
+      (_singleLine ? TextAlignVertical.center : TextAlignVertical.top);
 
   @override
   TextField get widget {
@@ -2386,12 +2383,9 @@ class TextFieldState extends State<TextField>
                 child: SizedBox(
                   width: double.infinity,
                   child: DefaultTextStyle(
-                    style: textStyle
-                        .merge(theme.typography.small)
-                        .merge(theme.typography.normal)
-                        .copyWith(
-                          color: theme.colorScheme.mutedForeground,
-                        ),
+                    style: textStyle.copyWith(
+                      color: theme.colorScheme.mutedForeground,
+                    ),
                     textAlign: widget.textAlign,
                     maxLines: widget.maxLines,
                     child: widget.placeholder!,
@@ -2408,14 +2402,18 @@ class TextFieldState extends State<TextField>
                 (e) => Focus(
                   skipTraversal: widget.skipInputFeatureFocusTraversal ||
                       attached.feature.skipFocusTraversal,
-                  child: e,
+                  child: e is Text || e is TextModifier
+                      ? ControlLabel(child: e)
+                      : e,
                 ),
               ));
           trailingChildren.addAll(attached.state._internalBuildTrailing().map(
                 (e) => FocusScope(
                   skipTraversal: widget.skipInputFeatureFocusTraversal ||
                       attached.feature.skipFocusTraversal,
-                  child: e,
+                  child: e is Text || e is TextModifier
+                      ? ControlLabel(child: e)
+                      : e,
                 ),
               ));
           aboveChildren.addAll(attached.state._internalBuildAbove().map(
@@ -2448,14 +2446,7 @@ class TextFieldState extends State<TextField>
           children: trailingChildren,
         );
 
-        final bool isMultiline = widget.expands ||
-            (widget.maxLines == null) ||
-            (widget.maxLines != null && widget.maxLines! > 1) ||
-            (widget.minLines != null && widget.minLines! > 1);
-        final AlignmentDirectional placeholderAlignment = AlignmentDirectional(
-          0.0,
-          isMultiline ? -1.0 : 0.0,
-        );
+        final placeholderAlignment = AlignmentDirectional(0, _singleLine ? 0 : -1);
 
         final fieldRow = Row(
           crossAxisAlignment: widget.crossAxisAlignment,
@@ -2795,6 +2786,12 @@ class TextFieldState extends State<TextField>
           );
     }
 
+    // Keep the design line height for sizing, but let the editor and hint
+    // share the font's natural metrics (including fallback glyphs).
+    final lineHeight = defaultTextStyle.height ?? 1;
+    if (_singleLine && widget.style?.height == null && widget.strutStyle == null) {
+      defaultTextStyle = defaultTextStyle.copyWith(height: ui.kTextHeightNone);
+    }
     final Brightness keyboardAppearance =
         widget.keyboardAppearance ?? theme.brightness;
     final Color cursorColor = widget.cursorColor ??
@@ -2877,7 +2874,8 @@ class TextFieldState extends State<TextField>
           textCapitalization: widget.textCapitalization,
           autofillHints: widget.autofillHints,
           style: defaultTextStyle,
-          strutStyle: widget.strutStyle,
+          strutStyle: widget.strutStyle ??
+              (_singleLine ? const StrutStyle(forceStrutHeight: false) : null),
           textAlign: widget.textAlign,
           textDirection: widget.textDirection,
           autofocus: widget.autofocus,
@@ -2936,6 +2934,21 @@ class TextFieldState extends State<TextField>
         ),
       ),
     );
+
+    final fontSize = defaultTextStyle.fontSize ?? 14.0;
+    final scaledSize = _singleLine
+        ? MediaQuery.textScalerOf(context).scale(fontSize)
+        : fontSize;
+    final padding = widget.padding ??
+        compTheme?.padding ??
+        EdgeInsets.symmetric(
+          horizontal: densityContentPadding * 0.75,
+          vertical: densityGap,
+        );
+    final insets = resolveEdgeInsets(padding, densityContentPadding)
+        .resolve(textDirection);
+    final content = _addTextDependentAttachments(
+        editable, defaultTextStyle, theme);
 
     Widget textField = MouseRegion(
       cursor: enabled ? SystemMouseCursors.text : SystemMouseCursors.forbidden,
@@ -3009,23 +3022,9 @@ class TextFieldState extends State<TextField>
                           alignment: Alignment(-1.0, _textAlignVertical.y),
                           widthFactor: 1.0,
                           heightFactor: 1.0,
-                          child: Builder(
-                            builder: (context) {
-                              final padding = widget.padding ??
-                                  compTheme?.padding ??
-                                  EdgeInsets.symmetric(
-                                    horizontal: densityContentPadding * 0.75,
-                                    vertical: densityGap,
-                                  );
-                              final resolvedPadding = resolveEdgeInsets(
-                                  padding, densityContentPadding);
-                              return Padding(
-                                padding: resolvedPadding,
-                                child: _addTextDependentAttachments(
-                                    editable, defaultTextStyle, theme),
-                              );
-                            },
-                          ),
+                          child: _singleLine
+                              ? ControlPadding(padding: insets, child: content)
+                              : Padding(padding: insets, child: content),
                         ),
                       ),
                     ),
@@ -3042,20 +3041,9 @@ class TextFieldState extends State<TextField>
       textField = attached.state.wrap(textField);
     }
 
-    double fontHeight =
-        (defaultTextStyle.fontSize ?? 14.0) * (defaultTextStyle.height ?? 1.0);
-    final padding = widget.padding ??
-        compTheme?.padding ??
-        EdgeInsets.symmetric(
-          horizontal: densityContentPadding * 0.75,
-          vertical: densityGap,
-        );
-    final resolvedPadding = resolveEdgeInsets(padding, densityContentPadding);
-    double verticalPadding = resolvedPadding.resolve(textDirection).vertical;
-
     return ConstrainedBox(
       constraints: BoxConstraints(
-        minHeight: fontHeight + verticalPadding,
+        minHeight: scaledSize * lineHeight + insets.vertical,
       ),
       child: WidgetStatesProvider(
         controller: _statesController,

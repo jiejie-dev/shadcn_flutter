@@ -114,7 +114,11 @@ class ChipEditingController<T> extends TextEditingController {
     if (text != null) {
       buffer.write(text);
     }
-    return ChipEditingController._internal(buffer.toString());
+    final controller = ChipEditingController<T>._internal(buffer.toString());
+    if (initialChips != null) {
+      controller._chipMap.addAll(initialChips.asMap());
+    }
+    return controller;
   }
 
   ChipEditingController._internal(String text) : super(text: text);
@@ -654,7 +658,7 @@ class ChipInputState<T> extends State<ChipInput<T>>
           text: widget.initialValue ?? '',
         );
     _controller.addListener(_onTextChanged);
-    formValue = widget.controller?.chips ?? [];
+    formValue = _controller.chips;
   }
 
   void _onTextChanged() {
@@ -666,6 +670,7 @@ class ChipInputState<T> extends State<ChipInput<T>>
       return widget.chipBuilder(context, chip);
     }
     return Chip(
+      compact: true,
       trailing: ChipButton(
         onPressed: () {
           _controller.removeChip(chip);

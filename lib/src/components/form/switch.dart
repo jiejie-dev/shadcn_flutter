@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import '../../../shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// Standard duration for switch state transitions and animations.
 const kSwitchDuration = Duration(milliseconds: 100);
@@ -426,7 +427,8 @@ class _SwitchState extends State<Switch> with FormValueSupplier<bool, Switch> {
             crossAxisAlignment: CrossAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (widget.leading != null) widget.leading!,
+              if (widget.leading != null)
+                ControlLabel(child: widget.leading!),
               if (widget.leading != null) SizedBox(width: gap),
               AnimatedContainer(
                 duration: kSwitchDuration,
@@ -469,7 +471,8 @@ class _SwitchState extends State<Switch> with FormValueSupplier<bool, Switch> {
                 ),
               ),
               if (widget.trailing != null) SizedBox(width: gap),
-              if (widget.trailing != null) widget.trailing!,
+              if (widget.trailing != null)
+                ControlLabel(child: widget.trailing!),
             ],
           ),
         ),

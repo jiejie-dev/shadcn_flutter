@@ -85,6 +85,7 @@ import 'package:docs/pages/docs/layout_page.dart';
 import 'package:docs/pages/docs/state_management_page.dart';
 import 'package:docs/pages/docs/styles_page.dart';
 import 'package:docs/pages/docs/color_contrast_page.dart';
+import 'package:docs/pages/docs/alignment_page.dart';
 import 'package:docs/pages/docs/theme_page.dart';
 import 'package:docs/pages/docs/typography_page.dart';
 import 'package:docs/pages/docs/web_preloader_page.dart';
@@ -255,6 +256,11 @@ class MyAppState extends State<MyApp> {
       path: '/installation',
       builder: (context, state) => const InstallationPage(),
       name: 'installation',
+    ),
+    GoRoute(
+      path: '/alignment',
+      builder: (context, state) => const AlignmentPage(),
+      name: 'alignment',
     ),
     GoRoute(
       path: '/color-contrast',

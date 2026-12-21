@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// A builder function that produces command search results as a stream.
 ///
@@ -560,7 +561,7 @@ class CommandCategory extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (title != null)
-          title!
+          ControlLabel(child: title!)
               .withPadding(
                   horizontal: theme.scaling * 8, vertical: theme.scaling * 6)
               .medium()
@@ -686,11 +687,11 @@ class _CommandItemState extends State<CommandItem> {
                       if (widget.leading != null) widget.leading!,
                       if (widget.leading != null)
                         Gap(themeData.density.baseGap * themeData.scaling),
-                      Expanded(child: widget.title),
+                      Expanded(child: ControlLabel(child: widget.title)),
                       if (widget.trailing != null)
                         Gap(themeData.density.baseGap * themeData.scaling),
                       if (widget.trailing != null)
-                        widget.trailing!.muted().xSmall(),
+                        ControlLabel(child: widget.trailing!).muted().xSmall(),
                     ],
                   ).small(),
                 ),

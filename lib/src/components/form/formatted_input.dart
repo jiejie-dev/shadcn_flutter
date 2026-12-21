@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// Theme configuration for [FormattedInput] widget styling.
 ///
@@ -182,7 +183,7 @@ class _StaticPartWidget extends StatefulWidget {
 class _StaticPartWidgetState extends State<_StaticPartWidget> {
   @override
   Widget build(BuildContext context) {
-    return Text(widget.text).muted().base().center();
+    return ControlLabel(child: Text(widget.text)).muted().base().center();
   }
 }
 
@@ -917,8 +918,10 @@ class _FormattedInputState extends State<FormattedInput> {
       }
     }
     final compTheme = ComponentTheme.maybeOf<FormattedInputTheme>(context);
-    return SizedBox(
-      height: (compTheme?.height ?? kTextFieldHeight) * theme.scaling, // 32 + 2
+    return ConstrainedBox(
+      constraints: compTheme?.height != null
+          ? BoxConstraints.tightFor(height: compTheme!.height! * theme.scaling)
+          : BoxConstraints(minHeight: kTextFieldHeight * theme.scaling),
       child: TextFieldTapRegion(
         child: Focus(
           onFocusChange: (hasFocus) {

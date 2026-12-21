@@ -1,4 +1,5 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// Theme data for customizing [Tabs] widget appearance.
 ///
@@ -192,6 +193,7 @@ class Tabs extends StatelessWidget {
       themeValue: compTheme?.tabPadding,
       widgetValue: padding,
     );
+    final label = ControlLabel(child: child);
     final i = data.index;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -212,7 +214,7 @@ class Tabs extends StatelessWidget {
             boxShadow: i == index ? theme.style.cardShadow : null,
             borderRadius: BorderRadius.circular(theme.radiusMd),
           ),
-          child: (i == index ? child.foreground() : child.muted())
+          child: (i == index ? label.foreground() : label.muted())
               .small()
               .medium(),
         ),

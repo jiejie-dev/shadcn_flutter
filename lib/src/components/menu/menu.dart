@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// {@template menu_theme}
 /// Styling options for menu widgets such as [MenuGroup] and [MenuButton].
@@ -86,10 +87,10 @@ class MenuShortcut extends StatelessWidget {
       }
       children.add(displayMapper!.buildKeyboardDisplay(context, keys[i]));
     }
-    return Row(
+    return ControlLabel(child: Row(
       mainAxisSize: MainAxisSize.min,
       children: children,
-    ).xSmall().muted();
+    )).xSmall().muted();
   }
 }
 
@@ -475,7 +476,7 @@ class MenuLabel extends StatelessWidget implements MenuItem {
                     child: leading!.iconSmall(),
                   ),
         trailing: trailing,
-        content: child.semiBold(),
+        content: ControlLabel(child: child).semiBold(),
         trailingAlignment: Alignment.center,
         leadingAlignment: Alignment.center,
         contentAlignment: menuGroupData.direction == Axis.vertical

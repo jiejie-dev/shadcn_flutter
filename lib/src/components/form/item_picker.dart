@@ -1,4 +1,5 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// A widget for selecting items from a collection using various presentation modes.
 ///
@@ -763,7 +764,7 @@ class ItemPickerOption<T> extends StatelessWidget {
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    child: Center(child: label),
+                    child: Center(child: ControlLabel(child: label!)),
                   ),
               ],
             );
@@ -773,7 +774,7 @@ class ItemPickerOption<T> extends StatelessWidget {
           }
           return BasicLayout(
             leading: child,
-            content: label,
+            content: ControlLabel(child: label!),
           );
         },
       );
@@ -809,7 +810,7 @@ class ItemPickerOption<T> extends StatelessWidget {
               left: 0,
               right: 0,
               bottom: 0,
-              child: Center(child: label),
+              child: Center(child: ControlLabel(child: label!)),
             ),
         ],
       ),

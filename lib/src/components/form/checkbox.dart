@@ -1,4 +1,5 @@
 import '../../../shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// Theme configuration for [Checkbox] widget styling and visual appearance.
 ///
@@ -706,7 +707,8 @@ class _CheckboxState extends State<Checkbox>
             crossAxisAlignment: CrossAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (widget.leading != null) widget.leading!.small().medium(),
+              if (widget.leading != null)
+                ControlLabel(child: widget.leading!).small().medium(),
               if (widget.leading != null) Gap(gap),
               AnimatedContainer(
                 duration: kDefaultDuration,
@@ -773,7 +775,8 @@ class _CheckboxState extends State<Checkbox>
                       ),
               ),
               if (widget.trailing != null) Gap(gap),
-              if (widget.trailing != null) widget.trailing!.small().medium(),
+              if (widget.trailing != null)
+                ControlLabel(child: widget.trailing!).small().medium(),
             ],
           );
         },

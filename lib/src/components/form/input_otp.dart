@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// Theme data for customizing [InputOTP] widget appearance.
 ///
@@ -444,9 +445,7 @@ class _OTPCharacterInputState extends State<_OTPCharacterInput> {
         ),
       );
     }
-    return Text(
-      String.fromCharCode(_value!),
-    ).small().foreground();
+    return ControlLabel(child: Text(String.fromCharCode(_value!))).small().foreground();
   }
 
   final FocusScopeNode _focusScopeNode = FocusScopeNode();

@@ -40,9 +40,14 @@ class _StylesPageState extends State<StylesPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('组件风格').h1(),
-          OutlineButton(
-              onPressed: () => context.goNamed('color-contrast'),
-              child: const Text('对比交互色')),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlineButton(
+                onPressed: () => context.goNamed('color-contrast'),
+                child: const Text('对比交互色')),
+            OutlineButton(
+                onPressed: () => context.goNamed('alignment'),
+                child: const Text('文字排版与对齐')),
+          ]),
 
           const Text('选择风格会更新整个文档。每种风格分别保存圆角和密度设置。').muted(),
           Wrap(spacing: 8, runSpacing: 8, children: [

@@ -1,4 +1,5 @@
 import '../../../shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// Theme configuration for [Basic] layout widgets.
 ///
@@ -493,7 +494,7 @@ class Label extends StatelessWidget {
         children: [
           ?leading,
           if (leading != null) SizedBox(width: 8 * scaling),
-          Expanded(child: child),
+          Expanded(child: ControlLabel(child: child)),
           if (trailing != null) SizedBox(width: 8 * scaling),
           ?trailing,
         ],

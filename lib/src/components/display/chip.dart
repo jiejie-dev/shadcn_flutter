@@ -134,6 +134,9 @@ class ChipButton extends StatelessWidget {
 /// );
 /// ```
 class Chip extends StatelessWidget {
+  /// Use the surrounding field's vertical padding for inline chips.
+  final bool compact;
+
   /// The main content of the chip.
   final Widget child;
 
@@ -175,6 +178,7 @@ class Chip extends StatelessWidget {
   /// ```
   const Chip({
     super.key,
+    this.compact = false,
     required this.child,
     this.leading,
     this.trailing,
@@ -199,7 +203,7 @@ class Chip extends StatelessWidget {
             themeValue: compTheme?.padding,
             defaultValue: EdgeInsets.symmetric(
               horizontal: theme.scaling * 8,
-              vertical: theme.scaling * 4,
+              vertical: compact ? 0 : theme.scaling * 4,
             ),
           );
         },

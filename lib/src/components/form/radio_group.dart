@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../../shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// Theme data for customizing [Radio] widget appearance.
 ///
@@ -378,7 +379,8 @@ class _RadioItemState<T> extends State<RadioItem<T>> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (widget.leading != null) widget.leading!,
+                    if (widget.leading != null)
+                      ControlLabel(child: widget.leading!),
                     if (widget.leading != null)
                       SizedBox(width: 8 * theme.scaling),
                     Radio(
@@ -390,7 +392,8 @@ class _RadioItemState<T> extends State<RadioItem<T>> {
                     ),
                     if (widget.trailing != null)
                       SizedBox(width: 8 * theme.scaling),
-                    if (widget.trailing != null) widget.trailing!,
+                    if (widget.trailing != null)
+                      ControlLabel(child: widget.trailing!),
                   ],
                 ),
               ),

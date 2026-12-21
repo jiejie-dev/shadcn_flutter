@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:shadcn_flutter/src/components/control/hover.dart';
+import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 /// Theme data for customizing [Select] widget appearance and behavior.
 ///
@@ -728,7 +729,7 @@ class SelectLabel extends StatelessWidget {
     final densityGap = theme.density.baseGap * scaling;
     return Padding(
       padding: EdgeInsets.all(densityGap),
-      child: child.semiBold().small(),
+      child: ControlLabel(child: child).semiBold().small(),
     );
   }
 }
@@ -1144,7 +1145,7 @@ class SelectState<T> extends State<Select<T>>
 
   Widget get _placeholder {
     if (widget.placeholder != null) {
-      return widget.placeholder!.muted;
+      return ControlLabel(child: widget.placeholder!).muted;
     }
     return const SizedBox();
   }
@@ -1166,14 +1167,6 @@ class SelectState<T> extends State<Select<T>>
     Decoration value,
   ) {
     return (value as BoxDecoration).copyWith(borderRadius: _borderRadius);
-  }
-
-  EdgeInsetsGeometry _overridePadding(
-    BuildContext context,
-    Set<WidgetState> states,
-    EdgeInsetsGeometry value,
-  ) {
-    return _padding!;
   }
 
   bool _onChanged(Object? value, bool selected) {
@@ -1198,6 +1191,9 @@ class SelectState<T> extends State<Select<T>>
     final theme = Theme.of(context);
     final scaling = theme.scaling;
     final densityGap = theme.density.baseGap * scaling;
+    final baseStyle =
+        widget.filled ? ButtonVariance.secondary : ButtonVariance.outline;
+    final insets = _padding ?? baseStyle.padding(context, const {});
     var enabled = widget.enabled ?? widget.onChanged != null;
     return IntrinsicWidth(
       child: ConstrainedBox(
@@ -1210,12 +1206,9 @@ class SelectState<T> extends State<Select<T>>
             enabled: enabled,
             disableHoverEffect: _disableHoverEffect,
             focusNode: _focusNode,
-            style: (widget.filled
-                    ? ButtonVariance.secondary
-                    : ButtonVariance.outline)
-                .copyWith(
+            style: baseStyle.copyWith(
               decoration: _borderRadius != null ? _overrideBorderRadius : null,
-              padding: _padding != null ? _overridePadding : null,
+              padding: (_, states, value) => EdgeInsets.zero,
             ),
             onPressed: widget.onChanged == null
                 ? null
@@ -1269,44 +1262,49 @@ class SelectState<T> extends State<Select<T>>
                       _focusNode.requestFocus();
                     });
                   },
-            child: WidgetStatesProvider.boundary(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Data.inherit(
-                    data: SelectData(
-                      enabled: enabled,
-                      autoClose: _autoClosePopover,
-                      isSelected: _isSelected,
-                      onChanged: _onChanged,
-                      hasSelection: widget.value != null,
-                    ),
-                    child: Expanded(
-                      child: widget.value != null &&
-                              (widget.showValuePredicate?.call(
+            // Let the whole row (including multi-select chips and arrows)
+            // borrow the trigger's padding under tight height constraints.
+            child: ControlPadding(
+              padding: insets.resolve(Directionality.of(context)),
+              child: WidgetStatesProvider.boundary(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Data.inherit(
+                      data: SelectData(
+                        enabled: enabled,
+                        autoClose: _autoClosePopover,
+                        isSelected: _isSelected,
+                        onChanged: _onChanged,
+                        hasSelection: widget.value != null,
+                      ),
+                      child: Expanded(
+                        child: widget.value != null &&
+                                (widget.showValuePredicate?.call(
+                                      widget.value as T,
+                                    ) ??
+                                    true)
+                            ? Builder(
+                                builder: (context) {
+                                  return ControlLabel(child: widget.itemBuilder(
+                                    context,
                                     widget.value as T,
-                                  ) ??
-                                  true)
-                          ? Builder(
-                              builder: (context) {
-                                return widget.itemBuilder(
-                                  context,
-                                  widget.value as T,
-                                );
-                              },
-                            )
-                          : _placeholder,
+                                  ));
+                                },
+                              )
+                            : _placeholder,
+                      ),
                     ),
-                  ),
-                  SizedBox(width: 8 * scaling),
-                  IconTheme.merge(
-                    data: IconThemeData(
-                      color: theme.colorScheme.foreground,
-                      opacity: 0.5,
+                    SizedBox(width: 8 * scaling),
+                    IconTheme.merge(
+                      data: IconThemeData(
+                        color: theme.colorScheme.foreground,
+                        opacity: 0.5,
+                      ),
+                      child: const Icon(LucideIcons.chevronsUpDown).iconSmall(),
                     ),
-                    child: const Icon(LucideIcons.chevronsUpDown).iconSmall(),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1385,6 +1383,7 @@ class MultiSelectChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final data = Data.maybeOf<SelectData>(context);
     return Chip(
+      compact: true,
       style: style,
       trailing: data?.enabled == false
           ? null
@@ -1533,7 +1532,10 @@ class MultiSelect<T> extends StatelessWidget with SelectBase<Iterable<T>> {
       spacing: densityGap * 0.5,
       runSpacing: densityGap * 0.5,
       crossAxisAlignment: WrapCrossAlignment.center,
-      children: [for (var value in value) multiItemBuilder(context, value)],
+      children: [
+        for (final item in value)
+          ControlLabel(child: multiItemBuilder(context, item)),
+      ],
     );
   }
 
