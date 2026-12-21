@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:flutter/rendering.dart' show BoxParentData, RenderShiftedBox;
+
 import '../../../shadcn_flutter.dart';
 
 /// A controller for managing toggle state in toggle buttons and switches.
@@ -1543,14 +1545,103 @@ class ButtonState<T extends Button> extends State<T> {
   }
 
   Widget _buildAligned() {
-    return AnimatedAlign(
+    final label = widget.child;
+    final content = AnimatedAlign(
       duration: kDefaultDuration,
       curve: Curves.easeInOut,
       widthFactor: 1,
       heightFactor: 1,
       alignment: widget.alignment ?? Alignment.center,
-      child: widget.child,
+      child: label,
     );
+    if (label is Icon) return content;
+    // Trim only the outer leading. Interior lines retain their normal spacing.
+    // Text widgets with an explicit textHeightBehavior still take precedence.
+    return DefaultTextHeightBehavior(
+      textHeightBehavior: const TextHeightBehavior(
+        applyHeightToFirstAscent: false,
+        applyHeightToLastDescent: false,
+      ),
+      child: label is Text || label is TextModifier
+          ? _ButtonLabel(label: label, child: content)
+          : content,
+    );
+  }
+}
+
+// Keep the original line slot for intrinsic sizing. In a tight button the
+// label can use the vertical padding equally on both sides, instead of having
+// its paragraph truncated from the bottom while retaining the original baseline.
+class _ButtonLabel extends SingleChildRenderObjectWidget {
+  final Widget label;
+  const _ButtonLabel({required this.label, required super.child});
+
+  double _lineHeight(BuildContext context) {
+    final text = label is Text ? label as Text : null;
+    final style = DefaultTextStyle.of(context).style.merge(text?.style);
+    final scaler = text?.textScaler ?? MediaQuery.textScalerOf(context);
+    return scaler.scale(style.fontSize ?? 14) * (style.height ?? 1);
+  }
+
+  @override
+  _RenderButtonLabel createRenderObject(BuildContext context) =>
+      _RenderButtonLabel(_lineHeight(context));
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderButtonLabel renderObject) {
+    renderObject.lineHeight = _lineHeight(context);
+  }
+}
+
+class _RenderButtonLabel extends RenderShiftedBox {
+  _RenderButtonLabel(this._lineHeight) : super(null);
+
+  double _lineHeight;
+  set lineHeight(double value) {
+    if (_lineHeight == value) return;
+    _lineHeight = value;
+    markNeedsLayout();
+  }
+
+  BoxConstraints _inner(BoxConstraints outer) {
+    // A font's ascent and descent can exceed the nominal line height, notably
+    // for Arabic. Measure at unbounded width so wrapping cannot inflate the slot.
+    final available = outer.hasBoundedHeight
+        ? max(outer.maxHeight, computeMaxIntrinsicHeight(double.infinity))
+        : outer.maxHeight;
+    return outer.copyWith(
+      minHeight: max(outer.minHeight, _lineHeight),
+      maxHeight: available,
+    );
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      max(_lineHeight, super.computeMinIntrinsicHeight(width));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      max(_lineHeight, super.computeMaxIntrinsicHeight(width));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      constraints.constrain(child!.getDryLayout(_inner(constraints)));
+
+  @override
+  double? computeDryBaseline(BoxConstraints constraints, TextBaseline baseline) {
+    final inner = _inner(constraints);
+    final value = child!.getDryBaseline(inner, baseline);
+    if (value == null) return null;
+    final height = child!.getDryLayout(inner).height;
+    return value + (constraints.constrainHeight(height) - height) / 2;
+  }
+
+  @override
+  void performLayout() {
+    final label = child!..layout(_inner(constraints), parentUsesSize: true);
+    size = constraints.constrain(label.size);
+    (label.parentData! as BoxParentData).offset =
+        Offset(0, (size.height - label.size.height) / 2);
   }
 }
 
