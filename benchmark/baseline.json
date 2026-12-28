@@ -1,0 +1,15 @@
+{
+  "revision": "0c5399f03a12c98c8380917528c68c5c0bb01edb",
+  "machine": "Apple M2 Max, macOS arm64",
+  "flutter": "3.41.10-ohos-0.0.2-beta",
+  "runner": "flutter test --no-pub -r expanded benchmark/components_test.dart",
+  "warmup": 4,
+  "samples": 11,
+  "queries": 100000,
+  "validations": 2000,
+  "median_us": {
+    "offset_16": 504,
+    "offset_160": 515,
+    "validate_8": 696
+  }
+}

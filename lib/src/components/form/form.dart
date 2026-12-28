@@ -371,13 +371,15 @@ class ConditionalValidator<T> extends Validator<T> {
     // Must be the closed type: reading a T-typed member off the raw type
     // forces a downcast to the `dynamic` instantiation, which a function
     // taking T? does not satisfy, and comparing two validators would throw.
-    return other is ConditionalValidator<T> &&
+    return other.runtimeType == runtimeType &&
+        other is ConditionalValidator<T> &&
+        listEquals(other.dependencies, dependencies) &&
         other.predicate == predicate &&
         other.message == message;
   }
 
   @override
-  int get hashCode => Object.hash(predicate, message);
+  int get hashCode => Object.hash(predicate, message, Object.hashAll(dependencies));
 }
 
 /// A function type for building custom validators.
@@ -428,11 +430,14 @@ class ValidatorBuilder<T> extends Validator<T> {
 
   @override
   operator ==(Object other) {
-    return other is ValidatorBuilder && other.builder == builder;
+    return other.runtimeType == runtimeType &&
+        other is ValidatorBuilder<T> &&
+        other.builder == builder &&
+        listEquals(other.dependencies, dependencies);
   }
 
   @override
-  int get hashCode => builder.hashCode;
+  int get hashCode => Object.hash(builder, Object.hashAll(dependencies));
 }
 
 /// A validator that negates the result of another validator.
@@ -2420,78 +2425,36 @@ class FormController extends ChangeNotifier {
         : FormValidationMode.changed;
     _changed();
     _attachedInputs[key] = state;
-    // validate
-    var future = validator == null
-        ? null
-        : _validate(context, validator, value, lifecycle);
-    if (future is Future<ValidationResult?>) {
-      _validity[key] = _ValidatorResultStash(future, lifecycle);
-      future.then((value) {
-        // resolve the future and store synchronous value
-        if (_validity[key]?.result == future) {
-          _validity[key] = _ValidatorResultStash(value?.attach(key), lifecycle);
-          WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-            if (_disposed) {
-              return;
-            }
-            notifyListeners();
-          });
-        }
-      });
-    } else {
-      _validity[key] = _ValidatorResultStash(future, lifecycle);
-    }
-    // check for revalidation
-    Map<FormKey, FutureOr<ValidationResult?>> revalidate = {};
-    for (var entry in _attachedInputs.entries) {
-      var k = entry.key;
-      var value = entry.value;
-      if (key == k) {
-        continue;
-      }
-      if (value.validator != null && value.validator!.shouldRevalidate(key)) {
-        var revalidateResult = _validate(
-          context,
-          value.validator!,
-          value.value,
-          lifecycle,
-        );
-        revalidate[k] = revalidateResult;
+    _validateField(context, key, state, lifecycle);
+    for (final entry in _attachedInputs.entries) {
+      if (entry.key != key &&
+          (entry.value.validator?.shouldRevalidate(key) ?? false)) {
+        _validateField(context, entry.key, entry.value, lifecycle);
       }
     }
-    for (var entry in revalidate.entries) {
-      var k = entry.key;
-      var future = entry.value;
-      var attachedInput = _attachedInputs[k]!;
-      attachedInput = FormValueState(
-        value: attachedInput.value,
-        validator: attachedInput.validator,
-      );
-      _attachedInputs[k] = attachedInput;
-      if (future is Future<ValidationResult?>) {
-        _validity[k] = _ValidatorResultStash(future, lifecycle);
-        future.then((value) {
-          if (_validity[k]?.result == future) {
-            _validity[k] = _ValidatorResultStash(value?.attach(k), lifecycle);
-            WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-              if (_disposed) {
-                return;
-              }
-              notifyListeners();
-            });
-          }
-        });
-      } else {
-        _validity[k] = _ValidatorResultStash(future, lifecycle);
-      }
-    }
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      if (_disposed) {
-        return;
-      }
-      notifyListeners();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed) notifyListeners();
     });
     return _validity[key]?.result;
+  }
+
+  void _validateField(BuildContext context, FormKey key, FormValueState field,
+      FormValidationMode mode) {
+    final validator = field.validator;
+    final result = validator == null
+        ? null
+        : _validate(context, validator, field.value, mode);
+    final stash = _ValidatorResultStash(result, mode);
+    _validity[key] = stash;
+    if (result is Future<ValidationResult?>) {
+      result.then((value) {
+        if (!identical(_validity[key], stash)) return;
+        _validity[key] = _ValidatorResultStash(value?.attach(key), mode);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_disposed) notifyListeners();
+        });
+      });
+    }
   }
 
   void _detach(FormFieldHandle handle) {
@@ -2502,8 +2465,26 @@ class FormController extends ChangeNotifier {
     _attachedInputs.remove(key);
     _validity.remove(key);
     _changed();
+    // During dispose sibling elements can be inactive. Invalidate old futures
+    // now, then validate only surviving fields with their own live context.
+    final affected = <FormKey>[];
+    for (final entry in _attachedInputs.entries) {
+      if (entry.value.validator?.shouldRevalidate(key) ?? false) {
+        _validity.remove(entry.key);
+        affected.add(entry.key);
+      }
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_disposed) notifyListeners();
+      if (_disposed) return;
+      for (final target in affected) {
+        final owner = _owners[target];
+        if (owner is FormEntryState && owner.mounted &&
+            !_validity.containsKey(target)) {
+          _validateField(owner.context, target, _attachedInputs[target]!,
+              FormValidationMode.changed);
+        }
+      }
+      notifyListeners();
     });
   }
 }
@@ -2859,7 +2840,10 @@ class SubmissionResult {
 
   @override
   int get hashCode => Object.hash(
-      cancelled, Object.hashAll(values.entries), Object.hashAll(errors.entries));
+      cancelled, _mapHash(values), _mapHash(errors));
+
+  static int _mapHash(Map<FormKey, Object?> map) => Object.hashAllUnordered(
+      map.entries.map((entry) => Object.hash(entry.key, entry.value)));
 }
 
 /// A standard form field widget with label, validation, and error display.

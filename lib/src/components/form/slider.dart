@@ -307,7 +307,7 @@ class SliderValue {
   }
 
   final double?
-      _start; // if start is null, it means its not ranged slider, its a single value slider
+  _start; // if start is null, it means its not ranged slider, its a single value slider
   // if its a single value slider, then the trackbar is clickable and the thumb can be dragged
   // if its a ranged slider, then the trackbar is not clickable and the thumb can be dragged
   final double _end;
@@ -324,9 +324,7 @@ class SliderValue {
   /// ```dart
   /// final slider = SliderValue.single(0.75);
   /// ```
-  const SliderValue.single(double value)
-      : _start = null,
-        _end = value;
+  const SliderValue.single(double value) : _start = null, _end = value;
 
   /// Creates a range [SliderValue] with start and end positions.
   ///
@@ -396,8 +394,10 @@ class SliderValue {
     if (!isRanged) {
       return SliderValue.single((_end * divisions).round() / divisions);
     }
-    return SliderValue.ranged((_start! * divisions).round() / divisions,
-        (_end * divisions).round() / divisions);
+    return SliderValue.ranged(
+      (_start! * divisions).round() / divisions,
+      (_end * divisions).round() / divisions,
+    );
   }
 }
 
@@ -466,8 +466,9 @@ class SliderTheme extends ComponentThemeData {
           ? this.disabledValueColor
           : disabledValueColor(),
       thumbColor: thumbColor == null ? this.thumbColor : thumbColor(),
-      thumbBorderColor:
-          thumbBorderColor == null ? this.thumbBorderColor : thumbBorderColor(),
+      thumbBorderColor: thumbBorderColor == null
+          ? this.thumbBorderColor
+          : thumbBorderColor(),
       thumbFocusedBorderColor: thumbFocusedBorderColor == null
           ? this.thumbFocusedBorderColor
           : thumbFocusedBorderColor(),
@@ -492,15 +493,16 @@ class SliderTheme extends ComponentThemeData {
 
   @override
   int get hashCode => Object.hash(
-      trackHeight,
-      trackColor,
-      valueColor,
-      disabledTrackColor,
-      disabledValueColor,
-      thumbColor,
-      thumbBorderColor,
-      thumbFocusedBorderColor,
-      thumbSize);
+    trackHeight,
+    trackColor,
+    valueColor,
+    disabledTrackColor,
+    disabledValueColor,
+    thumbColor,
+    thumbBorderColor,
+    thumbFocusedBorderColor,
+    thumbSize,
+  );
 }
 
 /// Intent for increasing the slider value via keyboard shortcuts.
@@ -656,8 +658,8 @@ class Slider extends StatefulWidget implements Styleable<SliderTheme> {
 class _SliderState extends State<Slider>
     with FormValueSupplier<SliderValue, Slider> {
   late SliderValue
-      _currentValue; // used for the thumb position (not the trackbar)
-  late SliderValue _externalValue;
+  _currentValue; // used for the thumb position (not the trackbar)
+  SliderValue? _dragOrigin;
   // trackbar position uses the widget.value
   bool _dragging = false;
   bool _moveStart = false;
@@ -671,7 +673,7 @@ class _SliderState extends State<Slider>
     super.didChangeDependencies();
     _numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
-    );
+    )..maximumFractionDigits = 12;
   }
 
   bool get enabled => widget.enabled ?? widget.onChanged != null;
@@ -679,73 +681,91 @@ class _SliderState extends State<Slider>
   @override
   void initState() {
     super.initState();
-    _externalValue = widget.value;
-    _setCurrentValueFromExternal();
+    _currentValue = _normalized;
     formValue = _currentValue;
   }
 
-  void _dispatchValueChangeStart(SliderValue value) {
-    if (!enabled) return;
-    if (widget.divisions != null) {
-      value = value.roundToDivisions(widget.divisions!);
-    }
-    widget.onChangeStart?.call(value);
+  // Only thumb positions are normalized. Snap before converting to domain
+  // values, so callbacks and the semantics preview use the same grid.
+  double _unit(double value) => widget.max == widget.min
+      ? 0
+      : ((value - widget.min) / (widget.max - widget.min)).clamp(0.0, 1.0);
+
+  double _snap(double position) {
+    final divisions = widget.divisions;
+    final bounded = position.clamp(0.0, 1.0);
+    return divisions == null
+        ? bounded
+        : (bounded * divisions).round() / divisions;
   }
 
-  void _dispatchValueChange(SliderValue value) {
+  double _actual(double position) {
+    final snapped = _snap(position);
+    if (snapped == 1) return widget.max;
+    return widget.min + snapped * (widget.max - widget.min);
+  }
+
+  SliderValue get _normalized {
+    final value = widget.value;
+    if (!value.isRanged) return SliderValue.single(_unit(value.value));
+    return SliderValue.ranged(
+      _unit(min(value.start, value.end)),
+      _unit(max(value.start, value.end)),
+    );
+  }
+
+  SliderValue _external(SliderValue value) => value.isRanged
+      ? SliderValue.ranged(_actual(value.start), _actual(value.end))
+      : SliderValue.single(_actual(value.value));
+
+  SliderValue _move(double position, bool start) {
+    final bounded = position.clamp(0.0, 1.0);
+    final current = _currentValue;
+    if (!current.isRanged) return SliderValue.single(bounded);
+    return start
+        ? SliderValue.ranged(min(bounded, current.end), current.end)
+        : SliderValue.ranged(current.start, max(bounded, current.start));
+  }
+
+  bool _nearestStart(double position) {
+    if (!_currentValue.isRanged) return false;
+    final start = _snap(_currentValue.start);
+    final end = _snap(_currentValue.end);
+    if (start == end) return position < start;
+    return (position - start).abs() < (position - end).abs();
+  }
+
+  void _select(SliderValue next) {
     if (!enabled) return;
-    if (widget.divisions != null) {
-      value = value.roundToDivisions(widget.divisions!);
-    }
+    final value = _external(next);
+    widget.onChangeStart?.call(value);
     if (value != widget.value) {
       widget.onChanged?.call(value);
-    }
-  }
-
-  void _dispatchValueChangeEnd(SliderValue value) {
-    if (!enabled) return;
-    if (widget.divisions != null) {
-      value = value.roundToDivisions(widget.divisions!);
-    }
-    if (value != widget.value) {
       widget.onChangeEnd?.call(value);
     }
+    setState(() => _currentValue = next);
+    _scheduleExternalSync();
   }
 
   @override
   void didUpdateWidget(covariant Slider oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.value != oldWidget.value) {
-      _externalValue = widget.value;
-      if (!_dragging) {
-        _setCurrentValueFromExternal();
-        formValue = _currentValue;
-      }
+    if (widget.min != oldWidget.min ||
+        widget.max != oldWidget.max ||
+        widget.value.isRanged != oldWidget.value.isRanged ||
+        widget.divisions != oldWidget.divisions ||
+        !enabled) {
+      _dragging = false;
+      _dragOrigin = null;
     }
-  }
-
-  void _setCurrentValueFromExternal() {
-    if (_externalValue.isRanged) {
-      var start =
-          (_externalValue.start - widget.min) / (widget.max - widget.min);
-      var end = (_externalValue.end - widget.min) / (widget.max - widget.min);
-      var newStart = min(start, end);
-      var newEnd = max(start, end);
-      _currentValue = SliderValue.ranged(newStart, newEnd);
-    } else {
-      var value =
-          (_externalValue.value - widget.min) / (widget.max - widget.min);
-      _currentValue = SliderValue.single(value);
-    }
+    if (!_dragging) _currentValue = _normalized;
+    formValue = _normalized;
   }
 
   void _scheduleExternalSync() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_currentValue == _externalValue) return;
-      setState(() {
-        _setCurrentValueFromExternal();
-      });
+      if (!mounted || _dragging || _currentValue == _normalized) return;
+      setState(() => _currentValue = _normalized);
     });
   }
 
@@ -775,259 +795,72 @@ class _SliderState extends State<Slider>
               behavior: HitTestBehavior.opaque,
               onTapDown: !enabled
                   ? null
-                  : widget.value.isRanged
-                      ? (details) {
-                          // _moveStart to true if the tap is closer to the start thumb
-                          double offset = details.localPosition.dx;
-                          double newValue = offset / constraints.maxWidth;
-                          double start = _currentValue.start;
-                          double end = _currentValue.end;
-                          if (widget.divisions != null) {
-                            start = (start * widget.divisions!).round() /
-                                widget.divisions!;
-                            end = (end * widget.divisions!).round() /
-                                widget.divisions!;
-                          }
-                          _moveStart =
-                              (start - newValue).abs() < (end - newValue).abs();
-                          // find the closest thumb and move it to the tap position
-                          if (_moveStart) {
-                            if (widget.divisions != null) {
-                              double deltaValue = newValue - start;
-                              if (deltaValue >= 0 &&
-                                  deltaValue < 0.5 / widget.divisions!) {
-                                newValue += 0.5 / widget.divisions!;
-                              } else if (deltaValue < 0 &&
-                                  deltaValue > -0.5 / widget.divisions!) {
-                                newValue -= 0.5 / widget.divisions!;
-                              }
-                            }
-                            SliderValue newSliderValue =
-                                SliderValue.ranged(newValue, widget.value.end);
-                            _dispatchValueChangeStart(newSliderValue);
-                            _dispatchValueChange(newSliderValue);
-                            _dispatchValueChangeEnd(newSliderValue);
-                            setState(() {
-                              _currentValue = SliderValue.ranged(newValue, end);
-                            });
-                            _scheduleExternalSync();
-                          } else {
-                            if (widget.divisions != null) {
-                              double deltaValue = newValue - end;
-                              if (deltaValue >= 0 &&
-                                  deltaValue < 0.5 / widget.divisions!) {
-                                newValue += 0.5 / widget.divisions!;
-                              } else if (deltaValue < 0 &&
-                                  deltaValue > -0.5 / widget.divisions!) {
-                                newValue -= 0.5 / widget.divisions!;
-                              }
-                            }
-                            SliderValue newSliderValue = SliderValue.ranged(
-                                widget.value.start, newValue);
-                            _dispatchValueChangeStart(newSliderValue);
-                            _dispatchValueChange(newSliderValue);
-                            _dispatchValueChangeEnd(newSliderValue);
-                            setState(() {
-                              _currentValue =
-                                  SliderValue.ranged(start, newValue);
-                            });
-                            _scheduleExternalSync();
-                          }
-                        }
-                      : (details) {
-                          double offset = details.localPosition.dx;
-                          double newValue = offset / constraints.maxWidth;
-                          newValue = newValue.clamp(0, 1);
-                          if (widget.divisions != null) {
-                            double deltaValue = newValue - _currentValue.value;
-                            if (deltaValue >= 0 &&
-                                deltaValue < 0.5 / widget.divisions!) {
-                              newValue += 0.5 / widget.divisions!;
-                            } else if (deltaValue < 0 &&
-                                deltaValue > -0.5 / widget.divisions!) {
-                              newValue -= 0.5 / widget.divisions!;
-                            }
-                            newValue = (newValue * widget.divisions!).round() /
-                                widget.divisions!;
-                          }
-                          SliderValue newSliderValue = SliderValue.single(
-                              newValue * (widget.max - widget.min) +
-                                  widget.min);
-                          _dispatchValueChangeStart(newSliderValue);
-                          _dispatchValueChange(newSliderValue);
-                          _dispatchValueChangeEnd(newSliderValue);
-                          setState(() {
-                            _currentValue = SliderValue.single(newValue);
-                          });
-                          _scheduleExternalSync();
-                        },
+                  : (details) {
+                      final position =
+                          details.localPosition.dx / constraints.maxWidth;
+                      _select(_move(position, _nearestStart(position)));
+                    },
               onHorizontalDragStart: !enabled
                   ? null
                   : (details) {
                       _dragging = true;
-                      if (_currentValue.isRanged) {
-                        // change _moveStart to true if the tap is closer to the start thumb
-                        double offset = details.localPosition.dx;
-                        double newValue = offset / constraints.maxWidth;
-                        double start = _currentValue.start;
-                        double end = _currentValue.end;
-                        if (widget.divisions != null) {
-                          start = (start * widget.divisions!).round() /
-                              widget.divisions!;
-                          end = (end * widget.divisions!).round() /
-                              widget.divisions!;
-                        }
-                        _moveStart =
-                            (start - newValue).abs() < (end - newValue).abs();
-                        var startValue =
-                            start * (widget.max - widget.min) + widget.min;
-                        var endValue =
-                            end * (widget.max - widget.min) + widget.min;
-                        var newStartValue = min(startValue, endValue);
-                        var newEndValue = max(startValue, endValue);
-                        SliderValue newSliderValue =
-                            SliderValue.ranged(newStartValue, newEndValue);
-                        _dispatchValueChangeStart(newSliderValue);
-                      } else {
-                        double value = _currentValue.value;
-                        if (widget.divisions != null) {
-                          value = (value * widget.divisions!).round() /
-                              widget.divisions!;
-                        }
-                        SliderValue newSliderValue = SliderValue.single(
-                            value * (widget.max - widget.min) + widget.min);
-                        _dispatchValueChangeStart(newSliderValue);
-                      }
+                      _moveStart = _nearestStart(
+                        details.localPosition.dx / constraints.maxWidth,
+                      );
+                      _dragOrigin = _external(_currentValue);
+                      widget.onChangeStart?.call(_dragOrigin!);
                     },
               onHorizontalDragUpdate: !enabled
                   ? null
-                  : widget.value.isRanged
-                      ? (details) {
-                          // drag the closest thumb to the drag position
-                          // but use delta to calculate the new value
-                          double delta =
-                              details.primaryDelta! / constraints.maxWidth;
-                          if (_moveStart) {
-                            var newStart = _currentValue.start + delta;
-                            var newEnd = _currentValue.end;
-                            newStart = newStart.clamp(0, 1);
-                            newEnd = newEnd.clamp(0, 1);
-                            var newInternalSliderValue =
-                                SliderValue.ranged(newStart, newEnd);
-                            if (newInternalSliderValue == _currentValue) {
-                              return;
-                            }
-                            var sliderStart = newStart;
-                            var sliderEnd = newEnd;
-                            if (widget.divisions != null) {
-                              sliderStart =
-                                  (sliderStart * widget.divisions!).round() /
-                                      widget.divisions!;
-                              sliderEnd =
-                                  (sliderEnd * widget.divisions!).round() /
-                                      widget.divisions!;
-                            }
-                            var startSliderValue =
-                                sliderStart * (widget.max - widget.min) +
-                                    widget.min;
-                            var endSliderValue =
-                                sliderEnd * (widget.max - widget.min) +
-                                    widget.min;
-                            var newSliderValue = SliderValue.ranged(
-                                min(startSliderValue, endSliderValue),
-                                max(startSliderValue, endSliderValue));
-                            _dispatchValueChange(newSliderValue);
-                            setState(() {
-                              _currentValue =
-                                  SliderValue.ranged(newStart, newEnd);
-                            });
-                          } else {
-                            var newStart = _currentValue.start;
-                            var newEnd = _currentValue.end + delta;
-                            newStart = newStart.clamp(0, 1);
-                            newEnd = newEnd.clamp(0, 1);
-                            var newInternalSliderValue =
-                                SliderValue.ranged(newStart, newEnd);
-                            if (newInternalSliderValue == _currentValue) {
-                              return;
-                            }
-                            var sliderStart = newStart;
-                            var sliderEnd = newEnd;
-                            if (widget.divisions != null) {
-                              sliderStart =
-                                  (sliderStart * widget.divisions!).round() /
-                                      widget.divisions!;
-                              sliderEnd =
-                                  (sliderEnd * widget.divisions!).round() /
-                                      widget.divisions!;
-                            }
-                            var startSliderValue =
-                                sliderStart * (widget.max - widget.min) +
-                                    widget.min;
-                            var endSliderValue =
-                                sliderEnd * (widget.max - widget.min) +
-                                    widget.min;
-                            var newSliderValue = SliderValue.ranged(
-                                min(startSliderValue, endSliderValue),
-                                max(startSliderValue, endSliderValue));
-                            _dispatchValueChange(newSliderValue);
-                            setState(() {
-                              _currentValue =
-                                  SliderValue.ranged(newStart, newEnd);
-                            });
-                          }
-                        }
-                      : (details) {
-                          double delta =
-                              details.primaryDelta! / constraints.maxWidth;
-                          double newValue = _currentValue.value + delta;
-                          newValue = newValue.clamp(0, 1);
-                          var sliderValue = newValue;
-                          if (widget.divisions != null) {
-                            sliderValue =
-                                (sliderValue * widget.divisions!).round() /
-                                    widget.divisions!;
-                          }
-                          var newSliderValue = SliderValue.single(
-                              sliderValue * (widget.max - widget.min) +
-                                  widget.min);
-                          _dispatchValueChange(newSliderValue);
-                          setState(() {
-                            _currentValue = SliderValue.single(newValue);
-                          });
-                        },
+                  : (details) {
+                      if (!_dragging) return;
+                      final position = _moveStart
+                          ? _currentValue.start
+                          : _currentValue.end;
+                      final delta =
+                          details.primaryDelta! / constraints.maxWidth;
+                      if (_currentValue.isRanged &&
+                          _currentValue.start == _currentValue.end &&
+                          _dragOrigin?.start == _dragOrigin?.end) {
+                        _moveStart = delta < 0;
+                      }
+                      final next = _move(position + delta, _moveStart);
+                      final value = _external(next);
+                      if (value != _external(_currentValue)) {
+                        widget.onChanged?.call(value);
+                      }
+                      setState(() => _currentValue = next);
+                    },
+              onHorizontalDragCancel: !enabled
+                  ? null
+                  : () {
+                      _dragging = false;
+                      _dragOrigin = null;
+                      _scheduleExternalSync();
+                    },
               onHorizontalDragEnd: !enabled
                   ? null
                   : (details) {
+                      if (!_dragging) return;
                       _dragging = false;
-                      if (_currentValue.isRanged) {
-                        var start = _currentValue.start;
-                        var end = _currentValue.end;
-                        var newStart = min(start, end);
-                        var newEnd = max(start, end);
-                        _dispatchValueChangeEnd(SliderValue.ranged(
-                            (newStart * (widget.max - widget.min) + widget.min),
-                            (newEnd * (widget.max - widget.min) + widget.min)));
-                      } else {
-                        _dispatchValueChangeEnd(SliderValue.single(
-                            (_currentValue.value * (widget.max - widget.min) +
-                                widget.min)));
-                      }
-                      setState(() {
-                        _setCurrentValueFromExternal();
-                      });
+                      final value = _external(_currentValue);
+                      if (value != _dragOrigin) widget.onChangeEnd?.call(value);
+                      _dragOrigin = null;
+                      _scheduleExternalSync();
                     },
               child: MouseRegion(
-                  cursor: !enabled
-                      ? SystemMouseCursors.forbidden
-                      : (widget.onChanged != null ||
-                              widget.onChangeStart != null ||
-                              widget.onChangeEnd != null)
-                          ? SystemMouseCursors.basic
-                          : SystemMouseCursors.basic,
-                  child: Center(child: SizedBox(height: 16 * scaling, child: widget.value.isRanged
-                      ? buildRangedSlider(context, constraints, theme)
-                      : buildSingleSlider(context, constraints, theme)))),
+                cursor: !enabled
+                    ? SystemMouseCursors.forbidden
+                    : SystemMouseCursors.basic,
+                child: Center(
+                  child: SizedBox(
+                    height: 16 * scaling,
+                    child: widget.value.isRanged
+                        ? buildRangedSlider(context, constraints, theme)
+                        : buildSingleSlider(context, constraints, theme),
+                  ),
+                ),
+              ),
             );
           },
         ),
@@ -1036,7 +869,10 @@ class _SliderState extends State<Slider>
   }
 
   Widget buildSingleSlider(
-      BuildContext context, BoxConstraints constraints, ThemeData theme) {
+    BuildContext context,
+    BoxConstraints constraints,
+    ThemeData theme,
+  ) {
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1054,156 +890,106 @@ class _SliderState extends State<Slider>
               _focusing = focusing;
             });
           },
-          // on increase uses increaseStep or divisions or 1
-          // and so decrease
-          () {
-            var value = _currentValue.value;
-            if (widget.divisions != null) {
-              value = (value * widget.divisions!).round() / widget.divisions!;
-            }
-            var step = widget.increaseStep ?? 1 / (widget.divisions ?? 100);
-            value = (value + step).clamp(0, 1);
-            var sliderValue = value;
-            if (widget.divisions != null) {
-              sliderValue =
-                  (sliderValue * widget.divisions!).round() / widget.divisions!;
-            }
-            var newSliderValue = SliderValue.single(
-                sliderValue * (widget.max - widget.min) + widget.min);
-            _dispatchValueChangeStart(newSliderValue);
-            _dispatchValueChange(newSliderValue);
-            _dispatchValueChangeEnd(newSliderValue);
-            setState(() {
-              _currentValue = SliderValue.single(value);
-            });
-          },
-          () {
-            var value = _currentValue.value;
-            if (widget.divisions != null) {
-              value = (value * widget.divisions!).round() / widget.divisions!;
-            }
-            var step = widget.decreaseStep ?? 1 / (widget.divisions ?? 100);
-            value = (value - step).clamp(0, 1);
-            var sliderValue = value;
-            if (widget.divisions != null) {
-              sliderValue =
-                  (sliderValue * widget.divisions!).round() / widget.divisions!;
-            }
-            var newSliderValue = SliderValue.single(
-                sliderValue * (widget.max - widget.min) + widget.min);
-            _dispatchValueChangeStart(newSliderValue);
-            _dispatchValueChange(newSliderValue);
-            _dispatchValueChangeEnd(newSliderValue);
-            setState(() {
-              _currentValue = SliderValue.single(value);
-            });
-          },
+          false,
         ),
       ],
     );
   }
 
   Widget buildHint(
-      BuildContext context, BoxConstraints constraints, ThemeData theme) {
+    BuildContext context,
+    BoxConstraints constraints,
+    ThemeData theme,
+  ) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
 
     return AnimatedValueBuilder(
-        value: widget.hintValue,
-        duration: _dragging ? Duration.zero : kDefaultDuration,
-        curve: Curves.easeInOut,
-        lerp: SliderValue.lerp,
-        builder: (context, hintValue, _) {
-          var start = hintValue!.start;
-          var end = hintValue.end;
-          var newStart = min(start, end);
-          var newEnd = max(start, end);
-          var left = (newStart - widget.min) /
-              (widget.max - widget.min) *
-              constraints.maxWidth;
-          var right = (1 - (newEnd - widget.min) / (widget.max - widget.min)) *
-              constraints.maxWidth;
-          return Positioned(
-            left: !_isRanged ? 0 : left,
-            right: right,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: Container(
-                height: 6 * scaling,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primarySubtle,
-                  borderRadius: BorderRadius.circular(theme.radiusSm),
-                ),
+      value: widget.hintValue,
+      duration: _dragging ? Duration.zero : kDefaultDuration,
+      curve: Curves.easeInOut,
+      lerp: SliderValue.lerp,
+      builder: (context, hintValue, _) {
+        var start = hintValue!.start;
+        var end = hintValue.end;
+        var newStart = min(start, end);
+        var newEnd = max(start, end);
+        var left = _unit(newStart) * constraints.maxWidth;
+        var right = (1 - _unit(newEnd)) * constraints.maxWidth;
+        return Positioned(
+          left: !_isRanged ? 0 : left,
+          right: right,
+          top: 0,
+          bottom: 0,
+          child: Center(
+            child: Container(
+              height: 6 * scaling,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primarySubtle,
+                borderRadius: BorderRadius.circular(theme.radiusSm),
               ),
             ),
-          );
-        });
+          ),
+        );
+      },
+    );
   }
 
   bool get _isRanged => widget.value.isRanged;
 
   Widget buildTrackValue(
-      BuildContext context, BoxConstraints constraints, ThemeData theme) {
+    BuildContext context,
+    BoxConstraints constraints,
+    ThemeData theme,
+  ) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
     final compTheme =
         widget.theme ?? ComponentTheme.maybeOf<SliderTheme>(context);
-    var value = widget.value;
-    var start = value.start;
-    var end = value.end;
-    if (widget.divisions != null) {
-      var normalizedStart = (start - widget.min) / (widget.max - widget.min);
-      var normalizedEnd = (end - widget.min) / (widget.max - widget.min);
-      normalizedStart =
-          (normalizedStart * widget.divisions!).round() / widget.divisions!;
-      normalizedEnd =
-          (normalizedEnd * widget.divisions!).round() / widget.divisions!;
-      start = normalizedStart * (widget.max - widget.min) + widget.min;
-      end = normalizedEnd * (widget.max - widget.min) + widget.min;
-    }
-    var newStart = min(start, end);
-    var newEnd = max(start, end);
+    final value = _external(_normalized);
+    final newStart = value.start;
+    final newEnd = value.end;
 
     return AnimatedValueBuilder(
-        value: Offset(newStart, newEnd),
-        duration: _dragging && widget.divisions == null
-            ? Duration.zero
-            : kDefaultDuration,
-        curve: Curves.easeInOut,
-        lerp: Offset.lerp,
-        builder: (context, value, _) {
-          var newStart = value!.dx;
-          var newEnd = value.dy;
-          var left = (newStart - widget.min) /
-              (widget.max - widget.min) *
-              constraints.maxWidth;
-          var right = (1 - (newEnd - widget.min) / (widget.max - widget.min)) *
-              constraints.maxWidth;
-          return Positioned(
-            left: !_isRanged ? 0 : left,
-            right: right,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: Container(
-                height: (compTheme?.trackHeight ?? 6) * scaling,
-                decoration: BoxDecoration(
-                  color: enabled
-                      ? (compTheme?.valueColor ??
+      value: Offset(newStart, newEnd),
+      duration: _dragging && widget.divisions == null
+          ? Duration.zero
+          : kDefaultDuration,
+      curve: Curves.easeInOut,
+      lerp: Offset.lerp,
+      builder: (context, value, _) {
+        var newStart = value!.dx;
+        var newEnd = value.dy;
+        var left = _unit(newStart) * constraints.maxWidth;
+        var right = (1 - _unit(newEnd)) * constraints.maxWidth;
+        return Positioned(
+          left: !_isRanged ? 0 : left,
+          right: right,
+          top: 0,
+          bottom: 0,
+          child: Center(
+            child: Container(
+              height: (compTheme?.trackHeight ?? 6) * scaling,
+              decoration: BoxDecoration(
+                color: enabled
+                    ? (compTheme?.valueColor ??
                           theme.colorScheme.primarySubtleForeground)
-                      : (compTheme?.disabledValueColor ??
+                    : (compTheme?.disabledValueColor ??
                           theme.colorScheme.mutedForeground),
-                  borderRadius: BorderRadius.circular(theme.radiusSm),
-                ),
+                borderRadius: BorderRadius.circular(theme.radiusSm),
               ),
             ),
-          );
-        });
+          ),
+        );
+      },
+    );
   }
 
   Widget buildTrackBar(
-      BuildContext context, BoxConstraints constraints, ThemeData theme) {
+    BuildContext context,
+    BoxConstraints constraints,
+    ThemeData theme,
+  ) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
     final compTheme =
@@ -1218,8 +1004,7 @@ class _SliderState extends State<Slider>
           height: (compTheme?.trackHeight ?? 6) * scaling,
           decoration: BoxDecoration(
             color: enabled
-                ? (compTheme?.trackColor ??
-                    theme.colorScheme.primarySubtle)
+                ? (compTheme?.trackColor ?? theme.colorScheme.primarySubtle)
                 : (compTheme?.disabledTrackColor ?? theme.colorScheme.muted),
             borderRadius: BorderRadius.circular(theme.radiusSm),
           ),
@@ -1235,31 +1020,23 @@ class _SliderState extends State<Slider>
     double value,
     bool focusing,
     ValueChanged<bool> onFocusing,
-    VoidCallback onIncrease,
-    VoidCallback onDecrease,
+    bool start,
   ) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
     final compTheme =
         widget.theme ?? ComponentTheme.maybeOf<SliderTheme>(context);
-    if (widget.divisions != null) {
-      value = (value * widget.divisions!).round() / widget.divisions!;
-    }
-    String describe(double position) {
-      final divisions = widget.divisions;
-      position = position.clamp(0, 1);
-      if (divisions != null) {
-        position = (position * divisions).round() / divisions;
-      }
-      return _numberFormat.format(
-        position * (widget.max - widget.min) + widget.min,
-      );
-    }
-
+    value = _snap(value);
     final step = 1 / (widget.divisions ?? 100);
-    final increased = describe(value + (widget.increaseStep ?? step));
-    final decreased = describe(value - (widget.decreaseStep ?? step));
-    final current = describe(value);
+    final up = _move(value + (widget.increaseStep ?? step), start);
+    final down = _move(value - (widget.decreaseStep ?? step), start);
+    String describe(SliderValue next) =>
+        _numberFormat.format(_actual(start ? next.start : next.end));
+    final increased = describe(up);
+    final decreased = describe(down);
+    final current = describe(_currentValue);
+    void onIncrease() => _select(up);
+    void onDecrease() => _select(down);
     return AnimatedValueBuilder(
       duration: _dragging && widget.divisions == null
           ? Duration.zero
@@ -1341,7 +1118,10 @@ class _SliderState extends State<Slider>
   }
 
   Widget buildRangedSlider(
-      BuildContext context, BoxConstraints constraints, ThemeData theme) {
+    BuildContext context,
+    BoxConstraints constraints,
+    ThemeData theme,
+  ) {
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1359,50 +1139,7 @@ class _SliderState extends State<Slider>
               _focusing = focusing;
             });
           },
-          () {
-            var value = _currentValue.start;
-            if (widget.divisions != null) {
-              value = (value * widget.divisions!).round() / widget.divisions!;
-            }
-            var step = widget.increaseStep ?? 1 / (widget.divisions ?? 100);
-            value = (value + step).clamp(0, 1);
-            var sliderValue = value;
-            if (widget.divisions != null) {
-              sliderValue =
-                  (sliderValue * widget.divisions!).round() / widget.divisions!;
-            }
-            var newSliderValue = SliderValue.ranged(
-                sliderValue * (widget.max - widget.min) + widget.min,
-                _currentValue.end * (widget.max - widget.min) + widget.min);
-            _dispatchValueChangeStart(newSliderValue);
-            _dispatchValueChange(newSliderValue);
-            _dispatchValueChangeEnd(newSliderValue);
-            setState(() {
-              _currentValue = SliderValue.ranged(value, _currentValue.end);
-            });
-          },
-          () {
-            var value = _currentValue.start;
-            if (widget.divisions != null) {
-              value = (value * widget.divisions!).round() / widget.divisions!;
-            }
-            var step = widget.decreaseStep ?? 1 / (widget.divisions ?? 100);
-            value = (value - step).clamp(0, 1);
-            var sliderValue = value;
-            if (widget.divisions != null) {
-              sliderValue =
-                  (sliderValue * widget.divisions!).round() / widget.divisions!;
-            }
-            var newSliderValue = SliderValue.ranged(
-                sliderValue * (widget.max - widget.min) + widget.min,
-                _currentValue.end * (widget.max - widget.min) + widget.min);
-            _dispatchValueChangeStart(newSliderValue);
-            _dispatchValueChange(newSliderValue);
-            _dispatchValueChangeEnd(newSliderValue);
-            setState(() {
-              _currentValue = SliderValue.ranged(value, _currentValue.end);
-            });
-          },
+          true,
         ),
         buildThumb(
           context,
@@ -1415,50 +1152,7 @@ class _SliderState extends State<Slider>
               _focusingEnd = focusing;
             });
           },
-          () {
-            var value = _currentValue.end;
-            if (widget.divisions != null) {
-              value = (value * widget.divisions!).round() / widget.divisions!;
-            }
-            var step = widget.increaseStep ?? 1 / (widget.divisions ?? 100);
-            value = (value + step).clamp(0, 1);
-            var sliderValue = value;
-            if (widget.divisions != null) {
-              sliderValue =
-                  (sliderValue * widget.divisions!).round() / widget.divisions!;
-            }
-            var newSliderValue = SliderValue.ranged(
-                _currentValue.start * (widget.max - widget.min) + widget.min,
-                sliderValue * (widget.max - widget.min) + widget.min);
-            _dispatchValueChangeStart(newSliderValue);
-            _dispatchValueChange(newSliderValue);
-            _dispatchValueChangeEnd(newSliderValue);
-            setState(() {
-              _currentValue = SliderValue.ranged(_currentValue.start, value);
-            });
-          },
-          () {
-            var value = _currentValue.end;
-            if (widget.divisions != null) {
-              value = (value * widget.divisions!).round() / widget.divisions!;
-            }
-            var step = widget.decreaseStep ?? 1 / (widget.divisions ?? 100);
-            value = (value - step).clamp(0, 1);
-            var sliderValue = value;
-            if (widget.divisions != null) {
-              sliderValue =
-                  (sliderValue * widget.divisions!).round() / widget.divisions!;
-            }
-            var newSliderValue = SliderValue.ranged(
-                _currentValue.start * (widget.max - widget.min) + widget.min,
-                sliderValue * (widget.max - widget.min) + widget.min);
-            _dispatchValueChangeStart(newSliderValue);
-            _dispatchValueChange(newSliderValue);
-            _dispatchValueChangeEnd(newSliderValue);
-            setState(() {
-              _currentValue = SliderValue.ranged(_currentValue.start, value);
-            });
-          },
+          false,
         ),
       ],
     );
