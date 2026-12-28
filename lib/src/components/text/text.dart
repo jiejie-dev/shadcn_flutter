@@ -753,7 +753,7 @@ class _SelectableTextThenWidget extends StatelessWidget {
       TextSpan(
         text: stringData,
         children: [
-          if (textData != null) textData,
+          ?textData,
           ...then,
         ],
       ),

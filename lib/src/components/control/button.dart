@@ -1477,69 +1477,71 @@ class ButtonState<T extends Button> extends State<T> {
     final scaling = theme.scaling;
     final densityGap = theme.density.baseGap * scaling;
     bool enableFeedback = widget.enableFeedback ?? _shouldEnableFeedback;
-    return Clickable(
-      disableFocusOutline: widget.disableFocusOutline,
-      statesController: widget.statesController,
-      focusNode: widget.focusNode,
+    return Semantics(
+      button: true,
       enabled: widget.enabled ?? widget.onPressed != null,
-      marginAlignment: widget.marginAlignment,
-      disableTransition: widget.disableTransition,
-      onHover: widget.onHover,
-      onFocus: widget.onFocus,
-      disableHoverEffect: widget.disableHoverEffect,
-      enableFeedback: enableFeedback,
-      margin: WidgetStateProperty.resolveWith(_resolveMargin),
-      decoration: WidgetStateProperty.resolveWith(_resolveDecoration),
-      mouseCursor: WidgetStateProperty.resolveWith(_resolveMouseCursor),
-      padding: WidgetStateProperty.resolveWith(_resolvePadding),
-      textStyle: WidgetStateProperty.resolveWith(_resolveTextStyle),
-      iconTheme: WidgetStateProperty.resolveWith(_resolveIconTheme),
-      transform: enableFeedback
-          ? WidgetStateProperty.resolveWith((states) {
-              if (states.contains(WidgetState.pressed)) {
-                // scale down to 95% with alignment at center
-                return Matrix4.identity()..scaleByDouble(0.95, 0.95, 0.95, 1);
-              }
-              return null;
-            })
-          : null,
-      onPressed: widget.onPressed,
-      onTapDown: widget.onTapDown,
-      onTapUp: widget.onTapUp,
-      onTapCancel: widget.onTapCancel,
-      onSecondaryTapDown: widget.onSecondaryTapDown,
-      onSecondaryTapUp: widget.onSecondaryTapUp,
-      onSecondaryTapCancel: widget.onSecondaryTapCancel,
-      onTertiaryTapDown: widget.onTertiaryTapDown,
-      onTertiaryTapUp: widget.onTertiaryTapUp,
-      onTertiaryTapCancel: widget.onTertiaryTapCancel,
-      onLongPressStart: widget.onLongPressStart,
-      onLongPressUp: widget.onLongPressUp,
-      onLongPressMoveUpdate: widget.onLongPressMoveUpdate,
-      onLongPressEnd: widget.onLongPressEnd,
-      onSecondaryLongPress: widget.onSecondaryLongPress,
-      onTertiaryLongPress: widget.onTertiaryLongPress,
-      child: widget.leading == null && widget.trailing == null
-          ? _buildAligned()
-          : IntrinsicWidth(
-              child: IntrinsicHeight(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.leading != null) widget.leading!,
-                    if (widget.leading != null)
-                      Gap(widget.leadingGap ?? densityGap),
-                    Expanded(
-                      child: _buildAligned(),
-                    ),
-                    if (widget.trailing != null)
-                      Gap(widget.trailingGap ?? densityGap),
-                    if (widget.trailing != null) widget.trailing!,
-                  ],
+      child: Clickable(
+        disableFocusOutline: widget.disableFocusOutline,
+        statesController: widget.statesController,
+        focusNode: widget.focusNode,
+        enabled: widget.enabled ?? widget.onPressed != null,
+        marginAlignment: widget.marginAlignment,
+        disableTransition: widget.disableTransition,
+        onHover: widget.onHover,
+        onFocus: widget.onFocus,
+        disableHoverEffect: widget.disableHoverEffect,
+        enableFeedback: enableFeedback,
+        margin: WidgetStateProperty.resolveWith(_resolveMargin),
+        decoration: WidgetStateProperty.resolveWith(_resolveDecoration),
+        mouseCursor: WidgetStateProperty.resolveWith(_resolveMouseCursor),
+        padding: WidgetStateProperty.resolveWith(_resolvePadding),
+        textStyle: WidgetStateProperty.resolveWith(_resolveTextStyle),
+        iconTheme: WidgetStateProperty.resolveWith(_resolveIconTheme),
+        transform: enableFeedback
+            ? WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.pressed)) {
+                  // scale down to 95% with alignment at center
+                  return Matrix4.identity()..scaleByDouble(0.95, 0.95, 0.95, 1);
+                }
+                return null;
+              })
+            : null,
+        onPressed: widget.onPressed,
+        onTapDown: widget.onTapDown,
+        onTapUp: widget.onTapUp,
+        onTapCancel: widget.onTapCancel,
+        onSecondaryTapDown: widget.onSecondaryTapDown,
+        onSecondaryTapUp: widget.onSecondaryTapUp,
+        onSecondaryTapCancel: widget.onSecondaryTapCancel,
+        onTertiaryTapDown: widget.onTertiaryTapDown,
+        onTertiaryTapUp: widget.onTertiaryTapUp,
+        onTertiaryTapCancel: widget.onTertiaryTapCancel,
+        onLongPressStart: widget.onLongPressStart,
+        onLongPressUp: widget.onLongPressUp,
+        onLongPressMoveUpdate: widget.onLongPressMoveUpdate,
+        onLongPressEnd: widget.onLongPressEnd,
+        onSecondaryLongPress: widget.onSecondaryLongPress,
+        onTertiaryLongPress: widget.onTertiaryLongPress,
+        child: widget.leading == null && widget.trailing == null
+            ? _buildAligned()
+            : IntrinsicWidth(
+                child: IntrinsicHeight(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.leading != null) widget.leading!,
+                      if (widget.leading != null)
+                        Gap(widget.leadingGap ?? densityGap),
+                      Expanded(child: _buildAligned()),
+                      if (widget.trailing != null)
+                        Gap(widget.trailingGap ?? densityGap),
+                      if (widget.trailing != null) widget.trailing!,
+                    ],
+                  ),
                 ),
               ),
-            ),
+      ),
     );
   }
 
@@ -5574,6 +5576,9 @@ class IconButton extends StatelessWidget {
   /// The icon widget to display in the button.
   final Widget icon;
 
+  /// Localized action name for icon-only buttons.
+  final String? semanticLabel;
+
   /// Called when the button is pressed. If `null`, the button is disabled.
   final VoidCallback? onPressed;
 
@@ -5665,6 +5670,7 @@ class IconButton extends StatelessWidget {
   const IconButton({
     super.key,
     required this.icon,
+    this.semanticLabel,
     required this.variance,
     this.onPressed,
     this.enabled,
@@ -5700,6 +5706,7 @@ class IconButton extends StatelessWidget {
   const IconButton.primary({
     super.key,
     required this.icon,
+    this.semanticLabel,
     this.onPressed,
     this.enabled,
     this.leading,
@@ -5735,6 +5742,7 @@ class IconButton extends StatelessWidget {
   const IconButton.secondary({
     super.key,
     required this.icon,
+    this.semanticLabel,
     this.onPressed,
     this.enabled,
     this.leading,
@@ -5770,6 +5778,7 @@ class IconButton extends StatelessWidget {
   const IconButton.outline({
     super.key,
     required this.icon,
+    this.semanticLabel,
     this.onPressed,
     this.enabled,
     this.leading,
@@ -5805,6 +5814,7 @@ class IconButton extends StatelessWidget {
   const IconButton.ghost({
     super.key,
     required this.icon,
+    this.semanticLabel,
     this.onPressed,
     this.enabled,
     this.leading,
@@ -5840,6 +5850,7 @@ class IconButton extends StatelessWidget {
   const IconButton.link({
     super.key,
     required this.icon,
+    this.semanticLabel,
     this.onPressed,
     this.enabled,
     this.leading,
@@ -5875,6 +5886,7 @@ class IconButton extends StatelessWidget {
   const IconButton.text({
     super.key,
     required this.icon,
+    this.semanticLabel,
     this.onPressed,
     this.enabled,
     this.leading,
@@ -5910,6 +5922,7 @@ class IconButton extends StatelessWidget {
   const IconButton.destructive({
     super.key,
     required this.icon,
+    this.semanticLabel,
     this.onPressed,
     this.enabled,
     this.leading,
@@ -5949,17 +5962,22 @@ class IconButton extends StatelessWidget {
       leading: leading,
       trailing: trailing,
       alignment: alignment,
-      style: ButtonStyle(
-        variance: variance,
-        size: size,
-        density: density,
-        shape: shape,
-      ).copyWith(
-        padding: (context, states, padding) => padding *
-            (density == ButtonDensity.icon
-                ? (ComponentTheme.maybeOf<IconButtonTheme>(context)?.paddingScale ?? 1)
-                : 1),
-      ),
+      style:
+          ButtonStyle(
+            variance: variance,
+            size: size,
+            density: density,
+            shape: shape,
+          ).copyWith(
+            padding: (context, states, padding) =>
+                padding *
+                (density == ButtonDensity.icon
+                    ? (ComponentTheme.maybeOf<IconButtonTheme>(
+                            context,
+                          )?.paddingScale ??
+                          1)
+                    : 1),
+          ),
       focusNode: focusNode,
       disableTransition: disableTransition,
       onHover: onHover,
@@ -5980,7 +5998,13 @@ class IconButton extends StatelessWidget {
       onLongPressEnd: onLongPressEnd,
       onSecondaryLongPress: onSecondaryLongPress,
       onTertiaryLongPress: onTertiaryLongPress,
-      child: icon,
+      child: semanticLabel == null
+          ? icon
+          : Semantics(
+              label: semanticLabel,
+              excludeSemantics: true,
+              child: icon,
+            ),
     );
     final target = Theme.of(context).minimumTouchTarget;
     if (target == 0 || leading != null || trailing != null) return button;

@@ -284,6 +284,25 @@ class ThemeData {
       ? 44
       : 0;
 
+  /// Gap between a choice indicator and its label.
+  double get choiceLabelGap => 8 * scaling;
+
+  /// Default side of compact indicators, independent of the touch target.
+  double get indicatorSize => 16 * scaling;
+
+  /// Minimize nonessential transitions for assistive navigation as well.
+  static bool prefersReducedMotion(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context) || MediaQuery.accessibleNavigationOf(context);
+
+  /// Duration for interactive feedback, respecting the system motion preference.
+  static Duration controlDuration(BuildContext context, [Duration duration = kDefaultDuration]) =>
+      prefersReducedMotion(context) ? Duration.zero : duration;
+
+  /// Shared hit area, independent of glyph size and visual density.
+  BoxConstraints get touchConstraints => BoxConstraints(
+    minWidth: minimumTouchTarget, minHeight: minimumTouchTarget,
+  );
+
   /// Creates a [ThemeData] with light color scheme.
   ///
   /// Parameters:

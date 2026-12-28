@@ -330,10 +330,13 @@ class _InputClearFeatureState extends InputFeatureState<InputClearFeature> {
   @override
   Iterable<Widget> buildTrailing() sync* {
     if (feature.position == InputFeaturePosition.trailing) {
-      yield IconButton.text(
-        icon: feature.icon ?? const Icon(LucideIcons.x),
-        onPressed: _clear,
-        density: ButtonDensity.compact,
+      yield Builder(
+        builder: (context) => IconButton.text(
+          semanticLabel: ShadcnLocalizations.of(context).menuDelete,
+          icon: feature.icon ?? const Icon(LucideIcons.x),
+          onPressed: _clear,
+          density: ButtonDensity.compact,
+        ),
       );
     }
   }
@@ -341,10 +344,13 @@ class _InputClearFeatureState extends InputFeatureState<InputClearFeature> {
   @override
   Iterable<Widget> buildLeading() sync* {
     if (feature.position == InputFeaturePosition.leading) {
-      yield IconButton.text(
-        icon: feature.icon ?? const Icon(LucideIcons.x),
-        onPressed: _clear,
-        density: ButtonDensity.compact,
+      yield Builder(
+        builder: (context) => IconButton.text(
+          semanticLabel: ShadcnLocalizations.of(context).menuDelete,
+          icon: feature.icon ?? const Icon(LucideIcons.x),
+          onPressed: _clear,
+          density: ButtonDensity.compact,
+        ),
       );
     }
   }
@@ -1012,10 +1018,13 @@ class _InputCopyFeatureState extends InputFeatureState<InputCopyFeature> {
   @override
   Iterable<Widget> buildTrailing() sync* {
     if (feature.position == InputFeaturePosition.trailing) {
-      yield IconButton.text(
-        icon: feature.icon ?? const Icon(LucideIcons.copy),
-        onPressed: _copy,
-        density: ButtonDensity.compact,
+      yield Builder(
+        builder: (context) => IconButton.text(
+          semanticLabel: ShadcnLocalizations.of(context).menuCopy,
+          icon: feature.icon ?? const Icon(LucideIcons.copy),
+          onPressed: _copy,
+          density: ButtonDensity.compact,
+        ),
       );
     }
   }
@@ -1023,10 +1032,13 @@ class _InputCopyFeatureState extends InputFeatureState<InputCopyFeature> {
   @override
   Iterable<Widget> buildLeading() sync* {
     if (feature.position == InputFeaturePosition.leading) {
-      yield IconButton.text(
-        icon: feature.icon ?? const Icon(LucideIcons.copy),
-        onPressed: _copy,
-        density: ButtonDensity.compact,
+      yield Builder(
+        builder: (context) => IconButton.text(
+          semanticLabel: ShadcnLocalizations.of(context).menuCopy,
+          icon: feature.icon ?? const Icon(LucideIcons.copy),
+          onPressed: _copy,
+          density: ButtonDensity.compact,
+        ),
       );
     }
   }
@@ -1244,12 +1256,13 @@ class InputPasteFeature extends InputFeature {
 
 class _InputPasteFeatureState extends InputFeatureState<InputPasteFeature> {
   void _paste() {
+    final target = context;
     var clipboardData = Clipboard.getData('text/plain');
     clipboardData.then((value) {
       if (value != null) {
         var text = value.text;
-        if (text != null && text.isNotEmpty && context.mounted) {
-          Actions.invoke(context, TextFieldAppendTextIntent(text: text));
+        if (text != null && text.isNotEmpty && target.mounted) {
+          Actions.invoke(target, TextFieldAppendTextIntent(text: text));
         }
       }
     });
@@ -1258,10 +1271,13 @@ class _InputPasteFeatureState extends InputFeatureState<InputPasteFeature> {
   @override
   Iterable<Widget> buildTrailing() sync* {
     if (feature.position == InputFeaturePosition.trailing) {
-      yield IconButton.text(
-        icon: feature.icon ?? const Icon(LucideIcons.clipboard),
-        onPressed: _paste,
-        density: ButtonDensity.compact,
+      yield Builder(
+        builder: (context) => IconButton.text(
+          semanticLabel: ShadcnLocalizations.of(context).menuPaste,
+          icon: feature.icon ?? const Icon(LucideIcons.clipboard),
+          onPressed: _paste,
+          density: ButtonDensity.compact,
+        ),
       );
     }
   }
@@ -1269,10 +1285,13 @@ class _InputPasteFeatureState extends InputFeatureState<InputPasteFeature> {
   @override
   Iterable<Widget> buildLeading() sync* {
     if (feature.position == InputFeaturePosition.leading) {
-      yield IconButton.text(
-        icon: feature.icon ?? const Icon(LucideIcons.clipboard),
-        onPressed: _paste,
-        density: ButtonDensity.compact,
+      yield Builder(
+        builder: (context) => IconButton.text(
+          semanticLabel: ShadcnLocalizations.of(context).menuPaste,
+          icon: feature.icon ?? const Icon(LucideIcons.clipboard),
+          onPressed: _paste,
+          density: ButtonDensity.compact,
+        ),
       );
     }
   }

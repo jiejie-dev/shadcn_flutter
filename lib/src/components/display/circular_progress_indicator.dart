@@ -223,29 +223,33 @@ class CircularProgressIndicator extends StatelessWidget
         ComponentTheme.maybeOf<CircularProgressIndicatorTheme>(context);
 
     final effectiveSize = styleValue(
-        widgetValue: size,
-        themeValue: compTheme?.size,
-        defaultValue:
-            (iconThemeData.size ?? 24 * theme.scaling) - 8 * theme.scaling);
+      widgetValue: size,
+      themeValue: compTheme?.size,
+      defaultValue:
+          (iconThemeData.size ?? 24 * theme.scaling) - 8 * theme.scaling,
+    );
 
     final effectiveColor = styleValue(
-        widgetValue: color,
-        themeValue: compTheme?.color,
-        defaultValue: onSurface
-            ? theme.colorScheme.primaryForeground
-            : theme.colorScheme.primary);
+      widgetValue: color,
+      themeValue: compTheme?.color,
+      defaultValue: onSurface
+          ? theme.colorScheme.primaryForeground
+          : theme.colorScheme.primary,
+    );
 
     final effectiveBackgroundColor = styleValue(
-        widgetValue: backgroundColor,
-        themeValue: compTheme?.backgroundColor,
-        defaultValue: effectiveColor.scaleAlpha(0.2));
+      widgetValue: backgroundColor,
+      themeValue: compTheme?.backgroundColor,
+      defaultValue: effectiveColor.scaleAlpha(0.2),
+    );
 
     final effectiveStrokeWidth = styleValue(
-        widgetValue: strokeWidth,
-        themeValue: compTheme?.strokeWidth,
-        defaultValue: effectiveSize / 12);
+      widgetValue: strokeWidth,
+      themeValue: compTheme?.strokeWidth,
+      defaultValue: effectiveSize / 12,
+    );
 
-    if (value == null || !animated) {
+    if (value == null || !animated || ThemeData.prefersReducedMotion(context)) {
       return RepaintBoundary(
         child: SizedBox(
           width: effectiveSize,

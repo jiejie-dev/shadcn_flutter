@@ -23,6 +23,9 @@ export 'package:flutter/material.dart'
     show Icons, MaterialPageRoute, MaterialPage, SliverAppBar, FlutterLogo;
 export 'package:flutter/widgets.dart'
     hide
+        // Only the Huawei Flutter SDK exposes this internal enum.
+        // ignore: undefined_hidden_name
+        TranslateAnimationSource,
         // these widgets are patched, see the patch export below
         Flexible,
         Expanded,

@@ -2489,6 +2489,7 @@ class RenderTableLayout extends RenderBox
   Size? _viewportSize;
 
   TableLayoutResult? _layoutResult;
+  late _TableOffsets _offsets;
 
   /// Creates a render object for table layout.
   ///
@@ -2685,6 +2686,8 @@ class RenderTableLayout extends RenderBox
   void performLayout() {
     final result = computeTableSize(constraints);
     size = constraints.constrain(result.size);
+    // Build the index only for real layouts, never for intrinsic size probes.
+    final offsets = _TableOffsets(result.columnWidths, result.rowHeights);
 
     Map<int, double> frozenRows = {};
     Map<int, double> frozenColumns = {};
@@ -2695,10 +2698,14 @@ class RenderTableLayout extends RenderBox
     if (_viewportSize != null) {
       double maxHorizontalScroll = max(0, size.width - _viewportSize!.width);
       double maxVerticalScroll = max(0, size.height - _viewportSize!.height);
-      effectiveHorizontalOffset =
-          effectiveHorizontalOffset.clamp(0, maxHorizontalScroll);
-      effectiveVerticalOffset =
-          effectiveVerticalOffset.clamp(0, maxVerticalScroll);
+      effectiveHorizontalOffset = effectiveHorizontalOffset.clamp(
+        0,
+        maxHorizontalScroll,
+      );
+      effectiveVerticalOffset = effectiveVerticalOffset.clamp(
+        0,
+        maxVerticalScroll,
+      );
     } else {
       effectiveHorizontalOffset = max(0, effectiveHorizontalOffset);
       effectiveVerticalOffset = max(0, effectiveVerticalOffset);
@@ -2716,18 +2723,22 @@ class RenderTableLayout extends RenderBox
         int rowSpan = parentData.rowSpan ?? 1;
         bool frozenRow = _frozenRow?.call(row, rowSpan) ?? false;
         bool frozenColumn = _frozenColumn?.call(column, columnSpan) ?? false;
-        for (int i = 0;
-            i < columnSpan && column + i < result.columnWidths.length;
-            i++) {
+        for (
+          int i = 0;
+          i < columnSpan && column + i < result.columnWidths.length;
+          i++
+        ) {
           width += result.columnWidths[column + i];
         }
-        for (int i = 0;
-            i < rowSpan && row + i < result.rowHeights.length;
-            i++) {
+        for (
+          int i = 0;
+          i < rowSpan && row + i < result.rowHeights.length;
+          i++
+        ) {
           height += result.rowHeights[row + i];
         }
         child.layout(BoxConstraints.tightFor(width: width, height: height));
-        final offset = result.getOffset(column, row);
+        final offset = offsets.at(column, row);
         double offsetX = offset.dx;
         double offsetY = offset.dy;
 
@@ -2793,6 +2804,7 @@ class RenderTableLayout extends RenderBox
     }
 
     _layoutResult = result;
+    _offsets = offsets;
   }
 
   /// Computes the table layout with specified constraints.
@@ -3157,7 +3169,7 @@ class RenderTableLayout extends RenderBox
   /// Returns [Offset] representing the cell's top-left corner position.
   Offset getOffset(int column, int row) {
     assert(_layoutResult != null, 'Layout result is not available');
-    return _layoutResult!.getOffset(column, row);
+    return _offsets.at(column, row);
   }
 
   /// Gets the remaining unclaimed width in the table layout.
@@ -3340,4 +3352,25 @@ class TableLayoutResult {
   double get height {
     return rowHeights.fold(0, (a, b) => a + b);
   }
+}
+
+
+// Private to a single layout. Public TableLayoutResult still accepts mutable
+// dimension lists and cannot safely retain a cached index across mutations.
+class _TableOffsets {
+  _TableOffsets(List<double> widths, List<double> heights)
+      : _x = _prefix(widths), _y = _prefix(heights);
+
+  final List<double> _x;
+  final List<double> _y;
+
+  static List<double> _prefix(List<double> sizes) {
+    final result = List<double>.filled(sizes.length + 1, 0);
+    for (var i = 0; i < sizes.length; i++) {
+      result[i + 1] = result[i] + sizes[i];
+    }
+    return result;
+  }
+
+  Offset at(int column, int row) => Offset(_x[max(column, 0)], _y[max(row, 0)]);
 }

@@ -1,6 +1,5 @@
 // This file contains mostly patches from another package/sdk
 // due to changes that need to be made but cannot be done normally
-import 'dart:math';
 import 'dart:ui' as ui show BoxHeightStyle, BoxWidthStyle, kTextHeightNone;
 
 import 'package:flutter/cupertino.dart'
@@ -681,6 +680,18 @@ abstract class InputFeatureState<T extends InputFeature> {
   }
 
   late AnimationController _visibilityController;
+  final _dependencies = <Listenable>{};
+
+  void _bindDependencies() {
+    final next = feature.visibility.getDependencies(_inputState!).toSet();
+    for (final item in _dependencies.difference(next)) {
+      item.removeListener(_updateVisibility);
+    }
+    for (final item in next.difference(_dependencies)) {
+      item.addListener(_updateVisibility);
+    }
+    _dependencies..clear()..addAll(next);
+  }
 
   Iterable<Widget> _internalBuildLeading() sync* {
     if (_visibilityController.value == 0) {
@@ -771,9 +782,7 @@ abstract class InputFeatureState<T extends InputFeature> {
     _visibilityController.value =
         feature.visibility.canShow(_inputState!) ? 1 : 0;
     _visibilityController.addListener(_updateAnimation);
-    for (var dependency in feature.visibility.getDependencies(_inputState!)) {
-      dependency.addListener(_updateVisibility);
-    }
+    _bindDependencies();
   }
 
   /// Called when dependencies change.
@@ -801,7 +810,7 @@ abstract class InputFeatureState<T extends InputFeature> {
   /// Called when the feature is detached from the text field.
   void dispose() {
     _visibilityController.dispose();
-    for (var dependency in feature.visibility.getDependencies(_inputState!)) {
+    for (var dependency in _dependencies) {
       dependency.removeListener(_updateVisibility);
     }
   }
@@ -810,16 +819,8 @@ abstract class InputFeatureState<T extends InputFeature> {
   ///
   /// Override to respond to feature configuration changes.
   void didFeatureUpdate(InputFeature oldFeature) {
-    if (oldFeature.visibility != feature.visibility) {
-      for (var oldDependency
-          in oldFeature.visibility.getDependencies(_inputState!)) {
-        oldDependency.removeListener(_updateVisibility);
-      }
-      for (var newDependency
-          in feature.visibility.getDependencies(_inputState!)) {
-        newDependency.addListener(_updateVisibility);
-      }
-    }
+    _bindDependencies();
+    _updateVisibility();
   }
 
   /// Called when the text field's text changes.
@@ -2157,13 +2158,19 @@ class TextFieldState extends State<TextField>
 
     if (widget.focusNode != oldWidget.focusNode) {
       (oldWidget.focusNode ?? _focusNode)?.removeListener(_handleFocusChanged);
-      (widget.focusNode ?? _focusNode)?.addListener(_handleFocusChanged);
+      _effectiveFocusNode.addListener(_handleFocusChanged);
+    }
+    if (widget.statesController != oldWidget.statesController) {
+      if (oldWidget.statesController == null) _statesController.dispose();
+      _statesController = widget.statesController ?? WidgetStatesController();
+      _statesController.update(WidgetState.focused, _effectiveFocusNode.hasFocus);
     }
     _effectiveFocusNode.canRequestFocus = widget.enabled;
 
-    for (var i = 0;
-        i < max(oldWidget.features.length, widget.features.length);
-        i++) {
+    while (_attachedFeatures.length > widget.features.length) {
+      _attachedFeatures.removeLast().state.dispose();
+    }
+    for (var i = 0; i < widget.features.length; i++) {
       if (i >= oldWidget.features.length) {
         final newFeature = widget.features[i];
         final newState = newFeature.createState();
@@ -2172,12 +2179,6 @@ class TextFieldState extends State<TextField>
         newState.initState();
         newState.didChangeDependencies();
         _attachedFeatures.add(newState._attached!);
-        continue;
-      }
-      if (i >= widget.features.length) {
-        final oldState = _attachedFeatures[i].state;
-        oldState.dispose();
-        _attachedFeatures.removeAt(i);
         continue;
       }
       final oldFeature = oldWidget.features[i];
@@ -2244,6 +2245,9 @@ class TextFieldState extends State<TextField>
     widget.controller?.removeListener(_handleControllerChanged);
     _effectiveFocusNode.removeListener(_handleFocusChanged);
     _focusNode?.dispose();
+    _effectiveText.dispose();
+    _effectiveSelection.dispose();
+    if (widget.statesController == null) _statesController.dispose();
     _controller?.dispose();
     super.dispose();
   }

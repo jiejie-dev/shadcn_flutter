@@ -190,39 +190,41 @@ class Radio extends StatelessWidget implements Styleable<RadioTheme> {
     final theme = Theme.of(context);
     final compTheme = this.theme ?? ComponentTheme.maybeOf<RadioTheme>(context);
     final size = styleValue<double>(
-        widgetValue: this.size,
-        themeValue: compTheme?.size,
-        defaultValue: 16 * theme.scaling);
+      widgetValue: this.size,
+      themeValue: compTheme?.size,
+      defaultValue: 16 * theme.scaling,
+    );
     final activeColor = styleValue<Color>(
-        widgetValue: this.activeColor,
-        themeValue: compTheme?.activeColor,
-        defaultValue: theme.colorScheme.primary);
+      widgetValue: this.activeColor,
+      themeValue: compTheme?.activeColor,
+      defaultValue: theme.colorScheme.primary,
+    );
     final borderColor = styleValue<Color>(
-        widgetValue: this.borderColor,
-        themeValue: compTheme?.borderColor,
-        defaultValue: theme.colorScheme.input);
+      widgetValue: this.borderColor,
+      themeValue: compTheme?.borderColor,
+      defaultValue: theme.colorScheme.input,
+    );
     final backgroundColor = styleValue<Color>(
-        widgetValue: this.backgroundColor,
-        themeValue: compTheme?.backgroundColor,
-        defaultValue: theme.colorScheme.input.scaleAlpha(0.3));
+      widgetValue: this.backgroundColor,
+      themeValue: compTheme?.backgroundColor,
+      defaultValue: theme.colorScheme.input.scaleAlpha(0.3),
+    );
     final innerSize = value ? (size - (6 + 2) * theme.scaling) : 0.0;
     return FocusOutline(
       focused: focusing,
       shape: BoxShape.circle,
       child: AnimatedContainer(
-        duration: kDefaultDuration,
+        duration: ThemeData.controlDuration(context),
         width: size,
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: backgroundColor,
-          border: Border.all(
-            color: borderColor,
-          ),
+          border: Border.all(color: borderColor),
         ),
         child: Center(
           child: AnimatedContainer(
-            duration: kDefaultDuration,
+            duration: ThemeData.controlDuration(context),
             width: innerSize,
             height: innerSize,
             decoration: BoxDecoration(
@@ -287,7 +289,14 @@ class _RadioItemState<T> extends State<RadioItem<T>> {
   bool _focusing = false;
   bool _hovering = false;
   bool _pressing = false;
-  int _pendingMobilePresses = 0;
+  Timer? _feedbackTimer;
+
+  @override
+  void dispose() {
+    _feedbackTimer?.cancel();
+    if (widget.focusNode == null) _focusNode.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -299,7 +308,7 @@ class _RadioItemState<T> extends State<RadioItem<T>> {
   void didUpdateWidget(covariant RadioItem<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.focusNode != widget.focusNode) {
-      _focusNode.dispose();
+      if (oldWidget.focusNode == null) _focusNode.dispose();
       _focusNode = widget.focusNode ?? FocusNode();
     }
   }
@@ -310,96 +319,116 @@ class _RadioItemState<T> extends State<RadioItem<T>> {
     final radioTheme = ComponentTheme.maybeOf<RadioTheme>(context);
     final groupData = Data.maybeOf<RadioGroupData<T>>(context);
     final group = Data.maybeOf<RadioGroupState<T>>(context);
-    assert(groupData != null,
-        'RadioItem<$T> must be a descendant of RadioGroup<$T>');
+    assert(
+      groupData != null,
+      'RadioItem<$T> must be a descendant of RadioGroup<$T>',
+    );
     final enabled = widget.enabled && groupData?.enabled == true;
     final selected = groupData?.selectedItem == widget.value;
     final highlighted =
         enabled && (_pressing || (!isMobile(theme.platform) && _hovering));
-    final mouseCursor =
-        enabled ? SystemMouseCursors.basic : SystemMouseCursors.forbidden;
+    final mouseCursor = enabled
+        ? SystemMouseCursors.basic
+        : SystemMouseCursors.forbidden;
     final highlightedBorderColor = styleValue(
       defaultValue: theme.colorScheme.primary,
       themeValue: radioTheme?.hoverBorderColor,
     );
-    return MouseRegion(
-      cursor: mouseCursor,
-      onEnter: enabled && !isMobile(theme.platform)
-          ? (_) => _setHovering(true)
-          : null,
-      onExit: enabled && !isMobile(theme.platform)
-          ? (_) => _setHovering(false)
-          : null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: enabled ? () => _select(context, group) : null,
-        onTapDown: enabled && isMobile(theme.platform)
-            ? (_) => setState(() {
+    return Semantics(
+      checked: selected,
+      enabled: enabled,
+      inMutuallyExclusiveGroup: true,
+      child: MouseRegion(
+        cursor: mouseCursor,
+        onEnter: enabled && !isMobile(theme.platform)
+            ? (_) => _setHovering(true)
+            : null,
+        onExit: enabled && !isMobile(theme.platform)
+            ? (_) => _setHovering(false)
+            : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? () => _select(context, group) : null,
+          onTapDown: enabled && isMobile(theme.platform)
+              ? (_) => setState(() {
                   _pressing = true;
                 })
-            : null,
-        onTapCancel: enabled && isMobile(theme.platform)
-            ? () => setState(() {
+              : null,
+          onTapCancel: enabled && isMobile(theme.platform)
+              ? () => setState(() {
                   _pressing = false;
                 })
-            : null,
-        child: FocusableActionDetector(
-          focusNode: _focusNode,
-          mouseCursor: mouseCursor,
-          onShowFocusHighlight: (value) {
-            if (value && enabled) {
-              group?._setSelected(widget.value);
-            }
-            if (value != _focusing) {
-              setState(() {
-                _focusing = value;
-              });
-            }
-          },
-          onShowHoverHighlight: (value) {
-            _setHovering(value);
-          },
-          actions: {
-            NextItemIntent: CallbackAction<NextItemIntent>(
-              onInvoke: (intent) {
-                if (group != null) {
-                  group._setSelected(widget.value);
-                }
-                return null;
-              },
-            ),
-            PreviousItemIntent: CallbackAction<PreviousItemIntent>(
-              onInvoke: (intent) {
-                if (group != null) {
-                  group._setSelected(widget.value);
-                }
-                return null;
-              },
-            ),
-          },
-          child: Data<RadioGroupData<T>>.boundary(
-            child: Data<_RadioItemState<T>>.boundary(
-              child: IntrinsicHeight(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.leading != null)
-                      ControlLabel(child: widget.leading!),
-                    if (widget.leading != null)
-                      SizedBox(width: 8 * theme.scaling),
-                    Radio(
-                      value: selected,
-                      focusing: _focusing && selected,
-                      borderColor: highlighted || selected
-                          ? highlightedBorderColor
-                          : null,
+              : null,
+          child: FocusableActionDetector(
+            enabled: enabled,
+            focusNode: _focusNode,
+            mouseCursor: mouseCursor,
+            onShowFocusHighlight: (value) {
+              if (value && enabled) {
+                group?._setSelected(widget.value);
+              }
+              if (value != _focusing) {
+                setState(() {
+                  _focusing = value;
+                });
+              }
+            },
+            onShowHoverHighlight: (value) {
+              _setHovering(value);
+            },
+            actions: {
+              NextItemIntent: CallbackAction<NextItemIntent>(
+                onInvoke: (intent) {
+                  if (group != null) {
+                    group._setSelected(widget.value);
+                  }
+                  return null;
+                },
+              ),
+              PreviousItemIntent: CallbackAction<PreviousItemIntent>(
+                onInvoke: (intent) {
+                  if (group != null) {
+                    group._setSelected(widget.value);
+                  }
+                  return null;
+                },
+              ),
+            },
+            child: Data<RadioGroupData<T>>.boundary(
+              child: Data<_RadioItemState<T>>.boundary(
+                child: ConstrainedBox(
+                  constraints: theme.touchConstraints,
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: IntrinsicHeight(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (widget.leading != null)
+                            Flexible(
+                              child: ControlLabel(child: widget.leading!),
+                            ),
+                          if (widget.leading != null)
+                            SizedBox(width: theme.choiceLabelGap),
+                          Radio(
+                            value: selected,
+                            focusing: _focusing && selected,
+                            borderColor: highlighted || selected
+                                ? highlightedBorderColor
+                                : null,
+                          ),
+                          if (widget.trailing != null)
+                            SizedBox(width: theme.choiceLabelGap),
+                          if (widget.trailing != null)
+                            Flexible(
+                              child: ControlLabel(child: widget.trailing!),
+                            ),
+                        ],
+                      ),
                     ),
-                    if (widget.trailing != null)
-                      SizedBox(width: 8 * theme.scaling),
-                    if (widget.trailing != null)
-                      ControlLabel(child: widget.trailing!),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -418,26 +447,17 @@ class _RadioItemState<T> extends State<RadioItem<T>> {
   }
 
   void _select(BuildContext context, RadioGroupState<T>? group) {
-    unawaited(_selectAfterFeedback(context, group));
-  }
-
-  Future<void> _selectAfterFeedback(
-      BuildContext context, RadioGroupState<T>? group) async {
-    if (isMobile(Theme.of(context).platform)) {
-      _pendingMobilePresses += 1;
-      setState(() {
-        _pressing = true;
-      });
-      await Future<void>.delayed(kDefaultDuration);
-      if (!mounted) {
-        return;
-      }
-      _pendingMobilePresses -= 1;
-      if (_pendingMobilePresses == 0) {
-        setState(() {
-          _pressing = false;
-        });
-      }
+    if (isMobile(Theme.of(context).platform) &&
+        !ThemeData.prefersReducedMotion(context)) {
+      _feedbackTimer?.cancel();
+      setState(() => _pressing = true);
+      _feedbackTimer = Timer(
+        kDefaultDuration,
+        () => setState(() => _pressing = false),
+      );
+    }
+    if (_pressing && ThemeData.prefersReducedMotion(context)) {
+      setState(() => _pressing = false);
     }
     group?._setSelected(widget.value);
   }
@@ -604,7 +624,14 @@ class _RadioCardState<T> extends State<RadioCard<T>> {
   bool _focusing = false;
   bool _hovering = false;
   bool _pressing = false;
-  int _pendingMobilePresses = 0;
+  Timer? _feedbackTimer;
+
+  @override
+  void dispose() {
+    _feedbackTimer?.cancel();
+    if (widget.focusNode == null) _focusNode.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -616,7 +643,7 @@ class _RadioCardState<T> extends State<RadioCard<T>> {
   void didUpdateWidget(covariant RadioCard<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.focusNode != widget.focusNode) {
-      _focusNode.dispose();
+      if (oldWidget.focusNode == null) _focusNode.dispose();
       _focusNode = widget.focusNode ?? FocusNode();
     }
   }
@@ -631,8 +658,10 @@ class _RadioCardState<T> extends State<RadioCard<T>> {
         widget.theme ?? ComponentTheme.maybeOf<RadioCardTheme>(context);
     final groupData = Data.maybeOf<RadioGroupData<T>>(context);
     final group = Data.maybeOf<RadioGroupState<T>>(context);
-    assert(groupData != null,
-        'RadioCard<$T> must be a descendant of RadioGroup<$T>');
+    assert(
+      groupData != null,
+      'RadioCard<$T> must be a descendant of RadioGroup<$T>',
+    );
     final enabled = widget.enabled && groupData?.enabled == true;
     final selected = groupData?.selectedItem == widget.value;
     final highlighted =
@@ -641,133 +670,148 @@ class _RadioCardState<T> extends State<RadioCard<T>> {
         ? theme.colorScheme.primarySubtle
         : Colors.transparent;
     final defaultHoverColor = widget.filled && selected
-        ? Color.lerp(theme.colorScheme.primarySubtle, theme.colorScheme.primary, .06)!
+        ? Color.lerp(
+            theme.colorScheme.primarySubtle,
+            theme.colorScheme.primary,
+            .06,
+          )!
         : theme.colorScheme.accent;
     final mouseCursor = enabled
         ? styleValue(
             defaultValue: SystemMouseCursors.basic,
-            themeValue: componentTheme?.enabledCursor)
+            themeValue: componentTheme?.enabledCursor,
+          )
         : styleValue(
             defaultValue: SystemMouseCursors.forbidden,
-            themeValue: componentTheme?.disabledCursor);
-    return MouseRegion(
-      cursor: mouseCursor,
-      onEnter: enabled && !isMobile(theme.platform)
-          ? (_) => _setHovering(true)
-          : null,
-      onExit: enabled && !isMobile(theme.platform)
-          ? (_) => _setHovering(false)
-          : null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: enabled ? () => _select(context, group) : null,
-        onTapDown: enabled && isMobile(theme.platform)
-            ? (_) => setState(() {
+            themeValue: componentTheme?.disabledCursor,
+          );
+    return Semantics(
+      checked: selected,
+      enabled: enabled,
+      inMutuallyExclusiveGroup: true,
+      child: MouseRegion(
+        cursor: mouseCursor,
+        onEnter: enabled && !isMobile(theme.platform)
+            ? (_) => _setHovering(true)
+            : null,
+        onExit: enabled && !isMobile(theme.platform)
+            ? (_) => _setHovering(false)
+            : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? () => _select(context, group) : null,
+          onTapDown: enabled && isMobile(theme.platform)
+              ? (_) => setState(() {
                   _pressing = true;
                 })
-            : null,
-        onTapCancel: enabled && isMobile(theme.platform)
-            ? () => setState(() {
+              : null,
+          onTapCancel: enabled && isMobile(theme.platform)
+              ? () => setState(() {
                   _pressing = false;
                 })
-            : null,
-        child: FocusableActionDetector(
-          focusNode: _focusNode,
-          actions: {
-            NextItemIntent: CallbackAction<NextItemIntent>(
-              onInvoke: (intent) {
-                if (group != null) {
-                  group._setSelected(widget.value);
-                }
-                return null;
-              },
-            ),
-            PreviousItemIntent: CallbackAction<PreviousItemIntent>(
-              onInvoke: (intent) {
-                if (group != null) {
-                  group._setSelected(widget.value);
-                }
-                return null;
-              },
-            ),
-          },
-          mouseCursor: mouseCursor,
-          onShowFocusHighlight: (value) {
-            if (value && enabled) {
-              group?._setSelected(widget.value);
-            }
-            if (value != _focusing) {
-              setState(() {
-                _focusing = value;
-              });
-            }
-          },
-          onShowHoverHighlight: (value) {
-            _setHovering(value);
-          },
-          child: Data<RadioGroupData<T>>.boundary(
-            child: Data<_RadioCardState<T>>.boundary(
-              child: Card(
-                borderColor: selected || highlighted
-                    ? styleValue(
-                        defaultValue: theme.colorScheme.primary,
-                        themeValue: componentTheme?.selectedBorderColor,
-                      )
-                    : styleValue(
-                        defaultValue: theme.colorScheme.muted,
-                        themeValue: componentTheme?.borderColor,
-                      ),
-                borderWidth: selected
-                    ? styleValue(
-                        defaultValue: 2 * theme.scaling,
-                        themeValue: componentTheme?.selectedBorderWidth,
-                      )
-                    : styleValue(
-                        defaultValue: 1 * theme.scaling,
-                        themeValue: componentTheme?.borderWidth,
-                      ),
-                filled: true,
-                fillColor: highlighted
-                    ? styleValue(
-                        defaultValue: defaultHoverColor,
-                        themeValue: componentTheme?.hoverColor,
-                      )
-                    : styleValue(
-                        defaultValue: selectedFillColor,
-                        themeValue: componentTheme?.color,
-                      ),
-                borderRadius: styleValue(
+              : null,
+          child: FocusableActionDetector(
+            enabled: enabled,
+            focusNode: _focusNode,
+            actions: {
+              NextItemIntent: CallbackAction<NextItemIntent>(
+                onInvoke: (intent) {
+                  if (group != null) {
+                    group._setSelected(widget.value);
+                  }
+                  return null;
+                },
+              ),
+              PreviousItemIntent: CallbackAction<PreviousItemIntent>(
+                onInvoke: (intent) {
+                  if (group != null) {
+                    group._setSelected(widget.value);
+                  }
+                  return null;
+                },
+              ),
+            },
+            mouseCursor: mouseCursor,
+            onShowFocusHighlight: (value) {
+              if (value && enabled) {
+                group?._setSelected(widget.value);
+              }
+              if (value != _focusing) {
+                setState(() {
+                  _focusing = value;
+                });
+              }
+            },
+            onShowHoverHighlight: (value) {
+              _setHovering(value);
+            },
+            child: Data<RadioGroupData<T>>.boundary(
+              child: Data<_RadioCardState<T>>.boundary(
+                child: Card(
+                  borderColor: selected || highlighted
+                      ? styleValue(
+                          defaultValue: theme.colorScheme.primary,
+                          themeValue: componentTheme?.selectedBorderColor,
+                        )
+                      : styleValue(
+                          defaultValue: theme.colorScheme.muted,
+                          themeValue: componentTheme?.borderColor,
+                        ),
+                  borderWidth: selected
+                      ? styleValue(
+                          defaultValue: 2 * theme.scaling,
+                          themeValue: componentTheme?.selectedBorderWidth,
+                        )
+                      : styleValue(
+                          defaultValue: 1 * theme.scaling,
+                          themeValue: componentTheme?.borderWidth,
+                        ),
+                  filled: true,
+                  fillColor: highlighted
+                      ? styleValue(
+                          defaultValue: defaultHoverColor,
+                          themeValue: componentTheme?.hoverColor,
+                        )
+                      : styleValue(
+                          defaultValue: selectedFillColor,
+                          themeValue: componentTheme?.color,
+                        ),
+                  borderRadius: styleValue(
                     defaultValue: theme.borderRadiusLg,
-                    themeValue: componentTheme?.borderRadius),
-                padding: EdgeInsets.zero,
-                clipBehavior: Clip.antiAlias,
-                duration: kDefaultDuration,
-                child: Container(
-                  padding: styleValue(
-                    defaultValue: EdgeInsets.all(densityContainerPadding),
-                    themeValue: componentTheme?.padding,
+                    themeValue: componentTheme?.borderRadius,
                   ),
-                  child: AnimatedPadding(
-                    duration: kDefaultDuration,
-                    padding: selected
-                        ? styleValue(
-                            defaultValue: EdgeInsets.zero,
-                            themeValue: componentTheme?.borderWidth != null
-                                ? EdgeInsets.all(componentTheme!.borderWidth!)
-                                : null,
-                          )
-                        // to compensate for the border width
-                        : styleValue(
-                            defaultValue: EdgeInsets.all(densityGap * 0.125),
-                            themeValue: componentTheme?.borderWidth != null &&
-                                    componentTheme?.selectedBorderWidth != null
-                                ? EdgeInsets.all(
-                                    componentTheme!.borderWidth! -
-                                        componentTheme.selectedBorderWidth!,
-                                  )
-                                : null,
-                          ),
-                    child: widget.child,
+                  padding: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  duration: ThemeData.controlDuration(context),
+                  child: Container(
+                    padding: styleValue(
+                      defaultValue: EdgeInsets.all(densityContainerPadding),
+                      themeValue: componentTheme?.padding,
+                    ),
+                    child: AnimatedPadding(
+                      duration: ThemeData.controlDuration(context),
+                      padding: selected
+                          ? styleValue(
+                              defaultValue: EdgeInsets.zero,
+                              themeValue: componentTheme?.borderWidth != null
+                                  ? EdgeInsets.all(componentTheme!.borderWidth!)
+                                  : null,
+                            )
+                          // to compensate for the border width
+                          : styleValue(
+                              defaultValue: EdgeInsets.all(densityGap * 0.125),
+                              themeValue:
+                                  componentTheme?.borderWidth != null &&
+                                      componentTheme?.selectedBorderWidth !=
+                                          null
+                                  ? EdgeInsets.all(
+                                      componentTheme!.borderWidth! -
+                                          componentTheme.selectedBorderWidth!,
+                                    )
+                                  : null,
+                            ),
+                      child: widget.child,
+                    ),
                   ),
                 ),
               ),
@@ -787,26 +831,17 @@ class _RadioCardState<T> extends State<RadioCard<T>> {
   }
 
   void _select(BuildContext context, RadioGroupState<T>? group) {
-    unawaited(_selectAfterFeedback(context, group));
-  }
-
-  Future<void> _selectAfterFeedback(
-      BuildContext context, RadioGroupState<T>? group) async {
-    if (isMobile(Theme.of(context).platform)) {
-      _pendingMobilePresses += 1;
-      setState(() {
-        _pressing = true;
-      });
-      await Future<void>.delayed(kDefaultDuration);
-      if (!mounted) {
-        return;
-      }
-      _pendingMobilePresses -= 1;
-      if (_pendingMobilePresses == 0) {
-        setState(() {
-          _pressing = false;
-        });
-      }
+    if (isMobile(Theme.of(context).platform) &&
+        !ThemeData.prefersReducedMotion(context)) {
+      _feedbackTimer?.cancel();
+      setState(() => _pressing = true);
+      _feedbackTimer = Timer(
+        kDefaultDuration,
+        () => setState(() => _pressing = false),
+      );
+    }
+    if (_pressing && ThemeData.prefersReducedMotion(context)) {
+      setState(() => _pressing = false);
     }
     group?._setSelected(widget.value);
   }
@@ -1020,7 +1055,7 @@ class RadioGroupData<T> {
 class RadioGroupState<T> extends State<RadioGroup<T>>
     with FormValueSupplier<T, RadioGroup<T>> {
   /// Whether the radio group is currently enabled.
-  bool get enabled => widget.enabled ?? widget.onChanged != null;
+  bool get enabled => widget.enabled != false && widget.onChanged != null;
   void _setSelected(T value) {
     if (!enabled) return;
     if (widget.value != value) {

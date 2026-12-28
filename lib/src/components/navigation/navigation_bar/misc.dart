@@ -392,7 +392,7 @@ class NavigationGroup extends StatelessWidget {
         paddedLabel,
         AnimatedValueBuilder<double>(
           value: data?.expanded == true ? gap : 0,
-          builder: (_, gap, __) => Gap(gap),
+          builder: (_, gap, _) => Gap(gap),
           duration: kDefaultDuration,
           // curve: Curves.easeInOut,
         ),
@@ -412,7 +412,7 @@ class NavigationGroup extends StatelessWidget {
           labelPosition == NavigationLabelPosition.end) ...[
         AnimatedValueBuilder<double>(
           value: data?.expanded == true ? gap : 0,
-          builder: (_, gap, __) => Gap(gap),
+          builder: (_, gap, _) => Gap(gap),
           duration: kDefaultDuration,
           // curve: Curves.easeInOut,
         ),
@@ -701,7 +701,7 @@ class NavigationSlot extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         title,
-        if (subtitle != null) subtitle!,
+        ?subtitle,
       ],
     );
 
@@ -715,7 +715,7 @@ class NavigationSlot extends StatelessWidget {
         leading,
         AnimatedValueBuilder<double>(
           value: showLabel ? densityGap : 0,
-          builder: (_, gap, __) => Gap(gap),
+          builder: (_, gap, _) => Gap(gap),
           duration: kDefaultDuration,
           // curve: Curves.easeInOut,
         ),
@@ -734,7 +734,7 @@ class NavigationSlot extends StatelessWidget {
                   if (trailing != null) ...[
                     AnimatedValueBuilder<double>(
                       value: showLabel ? (trailingGap ?? densityGap) : 0,
-                      builder: (_, gap, __) => Gap(gap),
+                      builder: (_, gap, _) => Gap(gap),
                       duration: kDefaultDuration,
                       // curve: Curves.easeInOut,
                     ),

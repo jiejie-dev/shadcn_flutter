@@ -356,6 +356,12 @@ class TabPaneState<T> extends State<TabPane<T>> {
   /// Drag gesture identifier for tab interactions.
   static const kTabDrag = #tabDrag;
 
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   Widget _childBuilder(
     BuildContext context,
     TabContainerData data,

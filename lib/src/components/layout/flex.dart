@@ -236,7 +236,7 @@ class RenderFlex extends rendering.RenderFlex with PaintOrderMixin {
     super.spacing,
   });
 
-  bool _hasOverflow = false;
+  bool _customOrder = false;
 
   @override
   rendering.RenderBox? get paintOrderFirstChild => firstChild;
@@ -251,50 +251,34 @@ class RenderFlex extends rendering.RenderFlex with PaintOrderMixin {
   @override
   void performLayout() {
     super.performLayout();
-    buildSortedLinkedList();
-    _hasOverflow = _checkOverflow();
-  }
-
-  bool _checkOverflow() {
-    rendering.RenderBox? child = firstChild;
-    final parentRect = Offset.zero & size;
-    while (child != null) {
-      final parentData = child.parentData! as FlexParentData;
-      final childRect = parentData.offset & child.size;
-      if (!parentRect.contains(childRect.topLeft) ||
-          !parentRect.contains(childRect.bottomRight)) {
-        return true;
+    // Keep Flutter's normal paint, clipping and overflow diagnostics.
+    _customOrder = false;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      if ((child.parentData! as FlexParentData).paintOrder != null) {
+        _customOrder = true;
+        buildSortedLinkedList();
+        break;
       }
-      child = parentData.nextSibling;
     }
-    return false;
+    if (!_customOrder) {
+      firstSortedChild = lastSortedChild = null;
+    }
   }
 
   @override
-  void paint(rendering.PaintingContext context, Offset offset) {
-    if (!_hasOverflow) {
+  void defaultPaint(rendering.PaintingContext context, Offset offset) {
+    if (_customOrder) {
       paintSorted(context, offset);
-      return;
+    } else {
+      super.defaultPaint(context, offset);
     }
-
-    if (size.isEmpty) {
-      return;
-    }
-
-    context.pushClipRect(
-      needsCompositing,
-      offset,
-      Offset.zero & size,
-      paintSorted,
-      clipBehavior: clipBehavior,
-    );
   }
 
   @override
   bool hitTestChildren(rendering.BoxHitTestResult result,
-      {required Offset position}) {
-    return hitTestSortedChildren(result, position: position);
-  }
+      {required Offset position}) => _customOrder
+        ? hitTestSortedChildren(result, position: position)
+        : super.hitTestChildren(result, position: position);
 }
 
 /// A widget that displays its children in a one-dimensional array.

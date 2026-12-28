@@ -590,7 +590,7 @@ class ToastLayer extends StatefulWidget implements Styleable<ToastTheme> {
 class _ToastLocationData {
   final List<_AttachedToastEntry> entries = [];
   bool _expanding = false;
-  int _hoverCount = 0;
+  Timer? _collapseTimer;
 }
 
 class _ToastLayerState extends State<ToastLayer> {
@@ -602,6 +602,18 @@ class _ToastLayerState extends State<ToastLayer> {
     ToastLocation.bottomCenter: _ToastLocationData(),
     ToastLocation.bottomRight: _ToastLocationData(),
   };
+
+  @override
+  void dispose() {
+    for (final location in entries.values) {
+      location._collapseTimer?.cancel();
+      for (final entry in location.entries) {
+        entry._attached = null;
+        entry._isClosing.dispose();
+      }
+    }
+    super.dispose();
+  }
 
   void _triggerEntryClosing() {
     if (!mounted) {
@@ -644,15 +656,18 @@ class _ToastLayerState extends State<ToastLayer> {
     final maxStackedEntries =
         compTheme?.maxStackedEntries ?? widget.maxStackedEntries;
     final expandMode = compTheme?.expandMode ?? widget.expandMode;
-    final collapsedOffset = (compTheme?.collapsedOffset ??
+    final collapsedOffset =
+        (compTheme?.collapsedOffset ??
             widget.collapsedOffset ??
             Offset(0, baseGap * 1.5)) *
         scaling;
-    final padding = (compTheme?.padding?.optionallyResolve(context) ??
+    final padding =
+        (compTheme?.padding?.optionallyResolve(context) ??
             widget.padding?.optionallyResolve(context) ??
             EdgeInsets.all(baseContainerPadding * 1.5)) *
         scaling;
-    final toastConstraints = compTheme?.toastConstraints ??
+    final toastConstraints =
+        compTheme?.toastConstraints ??
         widget.toastConstraints ??
         BoxConstraints.tightFor(width: 320 * scaling);
     final collapsedScale = compTheme?.collapsedScale ?? widget.collapsedScale;
@@ -664,9 +679,7 @@ class _ToastLayerState extends State<ToastLayer> {
     final entryOpacity = compTheme?.entryOpacity ?? widget.entryOpacity;
     final spacing = compTheme?.spacing ?? widget.spacing;
     int reservedEntries = maxStackedEntries;
-    List<Widget> children = [
-      widget.child,
-    ];
+    List<Widget> children = [widget.child];
     for (var locationEntry in entries.entries) {
       var location = locationEntry.key;
       var entries = locationEntry.value.entries;
@@ -739,7 +752,7 @@ class _ToastLayerState extends State<ToastLayer> {
                 child: MouseRegion(
                   hitTestBehavior: HitTestBehavior.deferToChild,
                   onEnter: (event) {
-                    locationEntry.value._hoverCount++;
+                    locationEntry.value._collapseTimer?.cancel();
                     if (expandMode == ExpandMode.expandOnHover) {
                       setState(() {
                         locationEntry.value._expanding = true;
@@ -747,18 +760,16 @@ class _ToastLayerState extends State<ToastLayer> {
                     }
                   },
                   onExit: (event) {
-                    int currentCount = ++locationEntry.value._hoverCount;
-                    Future.delayed(const Duration(milliseconds: 300), () {
-                      if (currentCount == locationEntry.value._hoverCount) {
+                    final location = locationEntry.value;
+                    location._collapseTimer?.cancel();
+                    location._collapseTimer = Timer(
+                      const Duration(milliseconds: 300),
+                      () {
                         if (mounted) {
-                          setState(() {
-                            locationEntry.value._expanding = false;
-                          });
-                        } else {
-                          locationEntry.value._expanding = false;
+                          setState(() => location._expanding = false);
                         }
-                      }
-                    });
+                      },
+                    );
                   },
                   child: ConstrainedBox(
                     constraints: toastConstraints,
@@ -1036,6 +1047,12 @@ class _ToastEntryLayoutState extends State<ToastEntryLayout> {
     _startClosingTimer();
   }
 
+  @override
+  void dispose() {
+    _closingTimer?.cancel();
+    super.dispose();
+  }
+
   void _startClosingTimer() {
     if (widget.entry.showDuration != null) {
       _closingTimer?.cancel();
@@ -1167,18 +1184,20 @@ class _ToastEntryLayoutState extends State<ToastEntryLayout> {
   }
 
   Widget buildToast(
-      double expandProgress,
-      double showingProgress,
-      double visibleProgress,
-      double indexProgress,
-      double dismissProgress,
-      double closeDismissingProgress) {
+    double expandProgress,
+    double showingProgress,
+    double visibleProgress,
+    double indexProgress,
+    double dismissProgress,
+    double closeDismissingProgress,
+  ) {
     double nonCollapsingProgress = (1.0 - expandProgress) * showingProgress;
     var offset = widget.entryOffset * (1.0 - showingProgress);
 
     // when its behind another toast, shift it up based on index
     var previousAlignment = widget.previousAlignment.optionallyResolve(context);
-    offset += Offset(
+    offset +=
+        Offset(
           (widget.collapsedOffset.dx * previousAlignment.x) *
               nonCollapsingProgress,
           (widget.collapsedOffset.dy * previousAlignment.y) *
@@ -1197,7 +1216,8 @@ class _ToastEntryLayoutState extends State<ToastEntryLayout> {
     offset += expandingShift;
 
     // and then add the spacing when its in expanded mode
-    offset += Offset(
+    offset +=
+        Offset(
           (widget.spacing * previousAlignment.x) * expandProgress,
           (widget.spacing * previousAlignment.y) * expandProgress,
         ) *
@@ -1209,13 +1229,11 @@ class _ToastEntryLayoutState extends State<ToastEntryLayout> {
       entryAlignment.y * (1.0 - showingProgress),
     );
 
-    fractionalOffset += Offset(
-      closeDismissingProgress + dismissProgress,
-      0,
-    );
+    fractionalOffset += Offset(closeDismissingProgress + dismissProgress, 0);
 
     // when its behind another toast AND is expanded, shift it up based on index and the size of self
-    fractionalOffset += Offset(
+    fractionalOffset +=
+        Offset(
           expandProgress * previousAlignment.x,
           expandProgress * previousAlignment.y,
         ) *
@@ -1228,8 +1246,10 @@ class _ToastEntryLayoutState extends State<ToastEntryLayout> {
     );
 
     // fade out the toast behind
-    opacity *=
-        pow(widget.collapsedOpacity, indexProgress * nonCollapsingProgress);
+    opacity *= pow(
+      widget.collapsedOpacity,
+      indexProgress * nonCollapsingProgress,
+    );
 
     opacity *= 1 - (closeDismissingProgress + dismissProgress).abs();
 
@@ -1246,7 +1266,7 @@ class _ToastEntryLayoutState extends State<ToastEntryLayout> {
             opacity: opacity.clamp(0, 1),
             child: Transform.scale(
               scale: scale,
-              child: widget.child,
+              child: Semantics(liveRegion: true, child: widget.child),
             ),
           ),
         ),

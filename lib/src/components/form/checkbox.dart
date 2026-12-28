@@ -658,7 +658,7 @@ class _CheckboxState extends State<Checkbox>
     }
   }
 
-  bool get enabled => widget.enabled ?? widget.onChanged != null;
+  bool get enabled => widget.enabled != false && widget.onChanged != null;
 
   @override
   Widget build(BuildContext context) {
@@ -667,125 +667,172 @@ class _CheckboxState extends State<Checkbox>
     final compTheme =
         widget.theme ?? ComponentTheme.maybeOf<CheckboxTheme>(context);
     final size = styleValue(
-        widgetValue: widget.size,
-        themeValue: compTheme?.size,
-        defaultValue: 16 * scaling);
+      widgetValue: widget.size,
+      themeValue: compTheme?.size,
+      defaultValue: theme.indicatorSize,
+    );
     final gap = styleValue(
-        widgetValue: widget.gap,
-        themeValue: compTheme?.gap,
-        defaultValue: 8 * scaling);
+      widgetValue: widget.gap,
+      themeValue: compTheme?.gap,
+      defaultValue: theme.choiceLabelGap,
+    );
     final backgroundColor = styleValue(
-        widgetValue: widget.backgroundColor,
-        themeValue: compTheme?.backgroundColor,
-        defaultValue: theme.colorScheme.input.scaleAlpha(0.3));
+      widgetValue: widget.backgroundColor,
+      themeValue: compTheme?.backgroundColor,
+      defaultValue: theme.colorScheme.input.scaleAlpha(0.3),
+    );
     final activeColor = styleValue(
-        widgetValue: widget.activeColor,
-        themeValue: compTheme?.activeColor,
-        defaultValue: theme.colorScheme.primary);
+      widgetValue: widget.activeColor,
+      themeValue: compTheme?.activeColor,
+      defaultValue: theme.colorScheme.primary,
+    );
     final borderColor = styleValue(
-        widgetValue: widget.borderColor,
-        themeValue: compTheme?.borderColor,
-        defaultValue: theme.colorScheme.border);
+      widgetValue: widget.borderColor,
+      themeValue: compTheme?.borderColor,
+      defaultValue: theme.colorScheme.border,
+    );
     final hoverBorderColor = styleValue(
-        themeValue: compTheme?.hoverBorderColor,
-        defaultValue: theme.colorScheme.primary);
+      themeValue: compTheme?.hoverBorderColor,
+      defaultValue: theme.colorScheme.primary,
+    );
     final borderRadius = styleValue<BorderRadiusGeometry>(
-        widgetValue: widget.borderRadius,
-        themeValue: compTheme?.borderRadius,
-        defaultValue: BorderRadius.circular(theme.radiusSm));
-    return Clickable(
-      enabled: widget.onChanged != null,
-      mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.basic),
-      onPressed: enabled ? _tap : null,
-      enableFeedback: enabled,
-      child: StatedWidget.builder(
-        builder: (context, states) {
-          final highlighted = enabled &&
-              (states.pressed || (!isMobile(theme.platform) && states.hovered));
-          final effectiveBorderColor = !enabled
-              ? theme.colorScheme.muted
-              : widget.state == CheckboxState.checked
-                  ? activeColor
-                  : highlighted
-                      ? hoverBorderColor
-                      : borderColor;
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.leading != null)
-                ControlLabel(child: widget.leading!).small().medium(),
-              if (widget.leading != null) Gap(gap),
-              AnimatedContainer(
-                duration: kDefaultDuration,
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  color: widget.state == CheckboxState.checked
-                      ? activeColor
-                      : backgroundColor,
-                  borderRadius:
-                      optionallyResolveBorderRadius(context, borderRadius) ??
-                          BorderRadius.circular(theme.radiusSm),
-                  border: Border.all(
-                    color: effectiveBorderColor,
-                    width: (_focusing ? 2 : 1) * scaling,
-                  ),
+      widgetValue: widget.borderRadius,
+      themeValue: compTheme?.borderRadius,
+      defaultValue: BorderRadius.circular(theme.radiusSm),
+    );
+    return Semantics(
+      enabled: enabled,
+      checked: widget.state == CheckboxState.checked,
+      mixed: widget.state == CheckboxState.indeterminate,
+      child: Clickable(
+        enabled: enabled,
+        behavior: HitTestBehavior.opaque,
+        mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.basic),
+        onPressed: enabled ? _tap : null,
+        enableFeedback: enabled,
+        child: StatedWidget.builder(
+          builder: (context, states) {
+            final highlighted =
+                enabled &&
+                (states.pressed ||
+                    (!isMobile(theme.platform) && states.hovered));
+            final effectiveBorderColor = !enabled
+                ? theme.colorScheme.muted
+                : widget.state == CheckboxState.checked
+                ? activeColor
+                : highlighted
+                ? hoverBorderColor
+                : borderColor;
+            final indicator = AnimatedContainer(
+              duration: ThemeData.controlDuration(context),
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: widget.state == CheckboxState.checked
+                    ? activeColor
+                    : backgroundColor,
+                borderRadius:
+                    optionallyResolveBorderRadius(context, borderRadius) ??
+                    BorderRadius.circular(theme.radiusSm),
+                border: Border.all(
+                  color: effectiveBorderColor,
+                  width: (_focusing ? 2 : 1) * scaling,
                 ),
-                child: widget.state == CheckboxState.checked
-                    ? Center(
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 100),
-                          child: SizedBox(
-                            width: scaling * 9,
-                            height: scaling * 6.5,
-                            child: AnimatedValueBuilder(
-                              value: 1.0,
-                              initialValue: _shouldAnimate ? 0.0 : null,
-                              duration: const Duration(milliseconds: 300),
-                              curve: const IntervalDuration(
-                                start: Duration(milliseconds: 175),
-                                duration: Duration(milliseconds: 300),
-                              ),
-                              builder: (context, value, child) {
-                                return CustomPaint(
-                                  painter: AnimatedCheckPainter(
-                                    progress: value,
-                                    color: activeColor ==
-                                            theme.colorScheme.primary
-                                        ? theme.colorScheme.primaryForeground
-                                        : foregroundOn(activeColor),
-                                    strokeWidth: scaling * 1,
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
+              ),
+              child: widget.state == CheckboxState.checked
+                  ? Center(
+                      child: AnimatedContainer(
+                        duration: ThemeData.controlDuration(
+                          context,
+                          const Duration(milliseconds: 100),
                         ),
-                      )
-                    : Center(
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 100),
-                          width: widget.state == CheckboxState.indeterminate
-                              ? scaling * 8
-                              : 0,
-                          height: widget.state == CheckboxState.indeterminate
-                              ? scaling * 8
-                              : 0,
-                          padding: EdgeInsets.zero,
-                          decoration: BoxDecoration(
-                            color: activeColor,
-                            borderRadius: BorderRadius.circular(theme.radiusXs),
+                        child: SizedBox(
+                          width: scaling * 9,
+                          height: scaling * 6.5,
+                          child: AnimatedValueBuilder(
+                            value: 1.0,
+                            initialValue: _shouldAnimate ? 0.0 : null,
+                            duration: ThemeData.controlDuration(
+                              context,
+                              const Duration(milliseconds: 300),
+                            ),
+                            curve: const IntervalDuration(
+                              start: Duration(milliseconds: 175),
+                              duration: Duration(milliseconds: 300),
+                            ),
+                            builder: (context, value, child) {
+                              return CustomPaint(
+                                painter: AnimatedCheckPainter(
+                                  progress: value,
+                                  color:
+                                      activeColor == theme.colorScheme.primary
+                                      ? theme.colorScheme.primaryForeground
+                                      : foregroundOn(activeColor),
+                                  strokeWidth: scaling * 1,
+                                ),
+                              );
+                            },
                           ),
                         ),
                       ),
+                    )
+                  : Center(
+                      child: AnimatedContainer(
+                        duration: ThemeData.controlDuration(
+                          context,
+                          const Duration(milliseconds: 100),
+                        ),
+                        width: widget.state == CheckboxState.indeterminate
+                            ? scaling * 8
+                            : 0,
+                        height: widget.state == CheckboxState.indeterminate
+                            ? scaling * 8
+                            : 0,
+                        padding: EdgeInsets.zero,
+                        decoration: BoxDecoration(
+                          color: activeColor,
+                          borderRadius: BorderRadius.circular(theme.radiusXs),
+                        ),
+                      ),
+                    ),
+            );
+            if (widget.leading == null && widget.trailing == null) {
+              return ConstrainedBox(
+                constraints: theme.touchConstraints,
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: indicator,
+                ),
+              );
+            }
+            return ConstrainedBox(
+              constraints: theme.touchConstraints,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.leading != null)
+                    Flexible(
+                      child: ControlLabel(
+                        child: widget.leading!,
+                      ).small().medium(),
+                    ),
+                  if (widget.leading != null) Gap(gap),
+                  indicator,
+                  if (widget.trailing != null) Gap(gap),
+                  if (widget.trailing != null)
+                    Flexible(
+                      child: ControlLabel(
+                        child: widget.trailing!,
+                      ).small().medium(),
+                    ),
+                ],
               ),
-              if (widget.trailing != null) Gap(gap),
-              if (widget.trailing != null)
-                ControlLabel(child: widget.trailing!).small().medium(),
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

@@ -2943,6 +2943,8 @@ class WindowActions extends StatelessWidget {
   /// This widget automatically displays appropriate control buttons based on
   /// the window's configuration and capabilities.
   const WindowActions({super.key, this.onClose});
+
+  /// Optional callback for the window close action.
   final VoidCallback? onClose;
 
   @override

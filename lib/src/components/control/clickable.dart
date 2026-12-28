@@ -395,7 +395,7 @@ class WidgetStatesProvider extends StatelessWidget {
     }
     return ListenableBuilder(
       listenable: Listenable.merge([
-        if (controller != null) controller!,
+        ?controller,
       ]),
       builder: (context, child) {
         Set<WidgetState> currentStates = states ?? {};
@@ -747,7 +747,7 @@ class _ClickableState extends State<Clickable> {
   late WidgetStatesController _controller;
   DateTime? _lastTap;
   int _tapCount = 0;
-  int _pendingMobilePresses = 0;
+  Timer? _pressTimer;
 
   @override
   void initState() {
@@ -757,19 +757,43 @@ class _ClickableState extends State<Clickable> {
     _controller.update(WidgetState.disabled, !widget.enabled);
   }
 
+  void _endFeedback() {
+    final timer = _pressTimer;
+    if (timer == null) return;
+    timer.cancel();
+    _pressTimer = null;
+    _controller.update(WidgetState.pressed, false);
+  }
+
   @override
   void didUpdateWidget(covariant Clickable oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.statesController != oldWidget.statesController) {
+      _endFeedback();
+      if (oldWidget.statesController == null) _controller.dispose();
       _controller = widget.statesController ?? WidgetStatesController();
+    }
+    if (!widget.enabled) {
+      _endFeedback();
+      _tapCount = 0;
+      _lastTap = null;
     }
     _controller.update(WidgetState.disabled, !widget.enabled);
     if (widget.focusNode != oldWidget.focusNode) {
+      if (oldWidget.focusNode == null) _focusNode.dispose();
       _focusNode = widget.focusNode ?? FocusNode();
     }
     if (widget.disableHoverEffect) {
       _controller.update(WidgetState.hovered, false);
     }
+  }
+
+  @override
+  void dispose() {
+    _endFeedback();
+    if (widget.focusNode == null) _focusNode.dispose();
+    if (widget.statesController == null) _controller.dispose();
+    super.dispose();
   }
 
   static Future<void> feedbackForTap(BuildContext context) async {
@@ -783,13 +807,10 @@ class _ClickableState extends State<Clickable> {
   }
 
   void _onPressed() {
-    unawaited(_handlePressed());
-  }
-
-  Future<void> _handlePressed() async {
     if (!widget.enabled) return;
-    Duration? deltaTap =
-        _lastTap == null ? null : DateTime.now().difference(_lastTap!);
+    Duration? deltaTap = _lastTap == null
+        ? null
+        : DateTime.now().difference(_lastTap!);
     _lastTap = DateTime.now();
     if (deltaTap != null && deltaTap < kDoubleTapMinTime) {
       _tapCount++;
@@ -806,23 +827,11 @@ class _ClickableState extends State<Clickable> {
         if (widget.enableFeedback) {
           unawaited(feedbackForTap(context));
         }
-        if (isMobile(Theme.of(context).platform)) {
-          _pendingMobilePresses += 1;
-          if (!widget.disableHoverEffect) {
-            _updateState(WidgetState.hovered, true);
-          }
+        if (isMobile(Theme.of(context).platform) &&
+            !ThemeData.prefersReducedMotion(context)) {
+          _pressTimer?.cancel();
           _updateState(WidgetState.pressed, true);
-          await Future<void>.delayed(kDefaultDuration);
-          if (!mounted) {
-            return;
-          }
-          _pendingMobilePresses -= 1;
-          if (_pendingMobilePresses == 0) {
-            if (!widget.disableHoverEffect) {
-              _updateState(WidgetState.hovered, false);
-            }
-            _updateState(WidgetState.pressed, false);
-          }
+          _pressTimer = Timer(kDefaultDuration, _endFeedback);
         }
         onPressed();
       }
@@ -834,9 +843,10 @@ class _ClickableState extends State<Clickable> {
     // Avoid notifying listeners during a build; defer to next frame if needed.
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
+      final controller = _controller;
       SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        _controller.update(state, value);
+        if (!mounted || !identical(controller, _controller)) return;
+        controller.update(state, value);
       });
       return;
     }
@@ -863,7 +873,8 @@ class _ClickableState extends State<Clickable> {
     final enabled = widget.enabled;
     var widgetStates = Data.maybeOf<WidgetStatesData>(context)?.states ?? {};
     widgetStates = widgetStates.union(_controller.value);
-    Decoration? decoration = widget.decoration?.resolve(widgetStates) ??
+    Decoration? decoration =
+        widget.decoration?.resolve(widgetStates) ??
         _defaultDecoration(context, widgetStates);
     BorderRadiusGeometry borderRadius;
     BoxShape shape = BoxShape.rectangle;
@@ -875,29 +886,30 @@ class _ClickableState extends State<Clickable> {
     }
     var buttonContainer = _buildContainer(context, decoration, widgetStates);
     return FocusOutline(
-      focused: widget.focusOutline &&
+      focused:
+          widget.focusOutline &&
           widgetStates.contains(WidgetState.focused) &&
           !widget.disableFocusOutline,
       borderRadius: borderRadius,
       shape: shape,
       child: GestureDetector(
         behavior: widget.behavior,
-        onTap: widget.onPressed != null ? _onPressed : null,
-        onLongPress: widget.onLongPress,
+        onTap: enabled && widget.onPressed != null ? _onPressed : null,
+        onLongPress: enabled ? widget.onLongPress : null,
         // onDoubleTap: widget.onDoubleTap, HANDLED CUSTOMLY
-        onSecondaryTapDown: widget.onSecondaryTapDown,
-        onSecondaryTapUp: widget.onSecondaryTapUp,
-        onSecondaryTapCancel: widget.onSecondaryTapCancel,
-        onTertiaryTapDown: widget.onTertiaryTapDown,
-        onTertiaryTapUp: widget.onTertiaryTapUp,
-        onTertiaryTapCancel: widget.onTertiaryTapCancel,
-        onLongPressStart: widget.onLongPressStart,
-        onLongPressUp: widget.onLongPressUp,
-        onLongPressMoveUpdate: widget.onLongPressMoveUpdate,
-        onLongPressEnd: widget.onLongPressEnd,
-        onSecondaryLongPress: widget.onSecondaryLongPress,
-        onTertiaryLongPress: widget.onTertiaryLongPress,
-        onTapDown: widget.onPressed != null
+        onSecondaryTapDown: enabled ? widget.onSecondaryTapDown : null,
+        onSecondaryTapUp: enabled ? widget.onSecondaryTapUp : null,
+        onSecondaryTapCancel: enabled ? widget.onSecondaryTapCancel : null,
+        onTertiaryTapDown: enabled ? widget.onTertiaryTapDown : null,
+        onTertiaryTapUp: enabled ? widget.onTertiaryTapUp : null,
+        onTertiaryTapCancel: enabled ? widget.onTertiaryTapCancel : null,
+        onLongPressStart: enabled ? widget.onLongPressStart : null,
+        onLongPressUp: enabled ? widget.onLongPressUp : null,
+        onLongPressMoveUpdate: enabled ? widget.onLongPressMoveUpdate : null,
+        onLongPressEnd: enabled ? widget.onLongPressEnd : null,
+        onSecondaryLongPress: enabled ? widget.onSecondaryLongPress : null,
+        onTertiaryLongPress: enabled ? widget.onTertiaryLongPress : null,
+        onTapDown: enabled && widget.onPressed != null
             ? (details) {
                 if (!widget.disableHoverEffect) {
                   // also dispatch hover
@@ -906,8 +918,8 @@ class _ClickableState extends State<Clickable> {
                 _updateState(WidgetState.pressed, true);
                 widget.onTapDown?.call(details);
               }
-            : widget.onTapDown,
-        onTapUp: widget.onPressed != null
+            : enabled ? widget.onTapDown : null,
+        onTapUp: enabled && widget.onPressed != null
             ? (details) {
                 if (!widget.disableHoverEffect) {
                   // also dispatch hover
@@ -916,8 +928,8 @@ class _ClickableState extends State<Clickable> {
                 _updateState(WidgetState.pressed, false);
                 widget.onTapUp?.call(details);
               }
-            : widget.onTapUp,
-        onTapCancel: widget.onPressed != null
+            : enabled ? widget.onTapUp : null,
+        onTapCancel: enabled && widget.onPressed != null
             ? () {
                 if (!widget.disableHoverEffect) {
                   // also dispatch hover
@@ -926,7 +938,7 @@ class _ClickableState extends State<Clickable> {
                 _updateState(WidgetState.pressed, false);
                 widget.onTapCancel?.call();
               }
-            : widget.onTapCancel,
+            : enabled ? widget.onTapCancel : null,
         child: FocusableActionDetector(
           enabled: enabled,
           focusNode: _focusNode,
@@ -975,7 +987,9 @@ class _ClickableState extends State<Clickable> {
           },
           onShowHoverHighlight: (value) {
             _updateState(
-                WidgetState.hovered, value && !widget.disableHoverEffect);
+              WidgetState.hovered,
+              value && !widget.disableHoverEffect,
+            );
             widget.onHover?.call(value);
           },
           onShowFocusHighlight: (value) {
@@ -987,14 +1001,18 @@ class _ClickableState extends State<Clickable> {
           child: DefaultTextStyle.merge(
             style: widget.textStyle?.resolve(widgetStates),
             child: IconTheme.merge(
-              data: widget.iconTheme?.resolve(widgetStates) ??
+              data:
+                  widget.iconTheme?.resolve(widgetStates) ??
                   const IconThemeData(),
               child: AnimatedBuilder(
                 animation: _controller,
                 builder: (context, child) {
                   return AnimatedValueBuilder(
                     value: widget.transform?.resolve(widgetStates),
-                    duration: const Duration(milliseconds: 50),
+                    duration: ThemeData.controlDuration(
+                      context,
+                      const Duration(milliseconds: 50),
+                    ),
                     lerp: lerpMatrix4,
                     builder: (context, value, child) {
                       return Transform(
@@ -1077,12 +1095,12 @@ class _ClickableState extends State<Clickable> {
     }
     Widget animatedContainer = AnimatedContainer(
       margin: resolvedMargin,
-      duration: kDefaultDuration,
+      duration: ThemeData.controlDuration(context),
       child: decoration == null
           ? widget.child
           : AnimatedValueBuilder<Decoration?>(
               value: decoration,
-              duration: kDefaultDuration,
+              duration: ThemeData.controlDuration(context),
               lerp: _lerpDecoration,
               builder: (context, value, child) {
                 if (value == null) {
@@ -1095,7 +1113,7 @@ class _ClickableState extends State<Clickable> {
                 );
               },
               child: AnimatedPadding(
-                duration: kDefaultDuration,
+                duration: ThemeData.controlDuration(context),
                 padding: resolvedPadding ?? EdgeInsets.zero,
                 child: widget.child,
               ),
@@ -1103,7 +1121,7 @@ class _ClickableState extends State<Clickable> {
     );
     if (widget.marginAlignment != null) {
       animatedContainer = AnimatedAlign(
-        duration: kDefaultDuration,
+        duration: ThemeData.controlDuration(context),
         alignment: widget.marginAlignment!,
         child: animatedContainer,
       );

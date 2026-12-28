@@ -288,7 +288,7 @@ class _Query {
 }
 
 class _CommandState extends State<Command> {
-  late final TextEditingController _controller =
+  late TextEditingController _controller =
       widget.controller ?? TextEditingController();
   late _Query _currentRequest;
 
@@ -314,6 +314,19 @@ class _CommandState extends State<Command> {
     final query = _controller.text.isEmpty ? null : _controller.text;
     _currentRequest = _Query(stream: _request(context, query), query: query);
     _controller.addListener(_onQueryChanged);
+  }
+
+  @override
+  void didUpdateWidget(Command oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller == oldWidget.controller) return;
+    final previous = _controller;
+    previous.removeListener(_onQueryChanged);
+    _controller =
+        widget.controller ?? TextEditingController.fromValue(previous.value);
+    if (oldWidget.controller == null) previous.dispose();
+    _controller.addListener(_onQueryChanged);
+    _onQueryChanged();
   }
 
   void _onQueryChanged() {

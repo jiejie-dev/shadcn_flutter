@@ -317,7 +317,9 @@ class LinearProgressIndicator extends StatelessWidget
           sparksRadius: theme.scaling * 16,
           textDirection: directionality,
         ),
-        duration: disableAnimationValue ? Duration.zero : kDefaultDuration,
+        duration: disableAnimationValue
+            ? Duration.zero
+            : ThemeData.controlDuration(context),
         lerp: _LinearProgressIndicatorProperties.lerp,
         curve: Curves.easeInOut,
         builder: (context, value, child) {
@@ -336,6 +338,17 @@ class LinearProgressIndicator extends StatelessWidget
             ),
           );
         },
+      );
+    } else if (ThemeData.prefersReducedMotion(context) ||
+        disableAnimationValue) {
+      childWidget = ColoredBox(
+        color: backgroundColorValue,
+        child: Center(
+          child: FractionallySizedBox(
+            widthFactor: .4,
+            child: ColoredBox(color: colorValue),
+          ),
+        ),
       );
     } else {
       // indeterminate
@@ -384,10 +397,13 @@ class LinearProgressIndicator extends StatelessWidget
         },
       );
     }
-    return RepaintBoundary(
-      child: SizedBox(
-        height: minHeightValue,
-        child: ClipRRect(borderRadius: borderRadiusValue, child: childWidget),
+    return Semantics(
+      value: value == null ? null : '${(value! * 100).round()}%',
+      child: RepaintBoundary(
+        child: SizedBox(
+          height: minHeightValue,
+          child: ClipRRect(borderRadius: borderRadiusValue, child: childWidget),
+        ),
       ),
     );
   }

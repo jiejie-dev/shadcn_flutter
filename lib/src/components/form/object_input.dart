@@ -267,9 +267,9 @@ class NullableDate {
   /// Returns: A `Map<DatePart, int>` with non-null parts.
   Map<DatePart, int> toMap() {
     return {
-      if (year != null) DatePart.year: year!,
-      if (month != null) DatePart.month: month!,
-      if (day != null) DatePart.day: day!,
+      DatePart.year: ?year,
+      DatePart.month: ?month,
+      DatePart.day: ?day,
     };
   }
 }
@@ -365,6 +365,19 @@ class _DateInputState extends State<DateInput> {
   @override
   void initState() {
     super.initState();
+    _bindController();
+  }
+
+  @override
+  void didUpdateWidget(DateInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      _controller.dispose();
+      _bindController();
+    }
+  }
+
+  void _bindController() {
     _controller = widget.controller == null
         ? ComponentValueController<NullableDate>(
             _convertToNullableDate(widget.initialValue))
@@ -377,9 +390,8 @@ class _DateInputState extends State<DateInput> {
 
   @override
   void dispose() {
-    if (widget.controller == null) {
-      _controller.dispose();
-    }
+    // Both the internal controller and the conversion adapter are owned here.
+    _controller.dispose();
     super.dispose();
   }
 
@@ -570,9 +582,9 @@ class NullableTimeOfDay {
   /// Returns: A `Map<TimePart, int>` with non-null parts.
   Map<TimePart, int> toMap() {
     return {
-      if (hour != null) TimePart.hour: hour!,
-      if (minute != null) TimePart.minute: minute!,
-      if (second != null) TimePart.second: second!,
+      TimePart.hour: ?hour,
+      TimePart.minute: ?minute,
+      TimePart.second: ?second,
     };
   }
 }
@@ -753,6 +765,19 @@ class _TimeInputState extends State<TimeInput> {
   @override
   void initState() {
     super.initState();
+    _bindController();
+  }
+
+  @override
+  void didUpdateWidget(TimeInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      _controller.dispose();
+      _bindController();
+    }
+  }
+
+  void _bindController() {
     _controller = widget.controller == null
         ? ComponentValueController<NullableTimeOfDay>(
             _convertToNullableTimeOfDay(widget.initialValue))
@@ -765,9 +790,8 @@ class _TimeInputState extends State<TimeInput> {
 
   @override
   void dispose() {
-    if (widget.controller == null) {
-      _controller.dispose();
-    }
+    // Both the internal controller and the conversion adapter are owned here.
+    _controller.dispose();
     super.dispose();
   }
 
@@ -994,6 +1018,19 @@ class _DurationInputState extends State<DurationInput> {
   @override
   void initState() {
     super.initState();
+    _bindController();
+  }
+
+  @override
+  void didUpdateWidget(DurationInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      _controller.dispose();
+      _bindController();
+    }
+  }
+
+  void _bindController() {
     _controller = widget.controller == null
         ? ComponentValueController<NullableTimeOfDay>(
             _convertToNullableTimeOfDay(widget.initialValue))
@@ -1006,9 +1043,8 @@ class _DurationInputState extends State<DurationInput> {
 
   @override
   void dispose() {
-    if (widget.controller == null) {
-      _controller.dispose();
-    }
+    // Both the internal controller and the conversion adapter are owned here.
+    _controller.dispose();
     super.dispose();
   }
 

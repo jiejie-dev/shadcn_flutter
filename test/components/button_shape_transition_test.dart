@@ -60,11 +60,6 @@ void main() {
         final previous = isCircle;
         await tester.tap(find.text('Button'));
         await tester.pump();
-        if (platform == TargetPlatform.android) {
-          // Touch feedback precedes onPressed; the morph starts afterwards.
-          expect(isCircle, previous);
-          await tester.pump(kDefaultDuration);
-        }
         expect(isCircle, !previous);
         await tester.pump(kDefaultDuration ~/ 2);
         final middle = getDecoration() as ShapeDecoration;

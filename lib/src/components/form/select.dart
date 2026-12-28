@@ -1163,22 +1163,23 @@ class SelectState<T> extends State<Select<T>>
   void didUpdateWidget(Select<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.focusNode != oldWidget.focusNode) {
+      if (oldWidget.focusNode == null) _focusNode.dispose();
       _focusNode = widget.focusNode ?? FocusNode();
     }
     if (widget.value != oldWidget.value) {
       WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        _valueNotifier.value = widget.value;
+        if (mounted) _valueNotifier.value = widget.value;
       });
       formValue = widget.value;
     } else if (widget.valueSelectionPredicate !=
         oldWidget.valueSelectionPredicate) {
       WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        _valueNotifier.value = widget.value;
+        if (mounted) _valueNotifier.value = widget.value;
       });
     }
     if (widget.enabled != oldWidget.enabled ||
         widget.onChanged != oldWidget.onChanged) {
-      bool enabled = widget.enabled ?? widget.onChanged != null;
+      final enabled = widget.enabled != false && widget.onChanged != null;
       if (!enabled) {
         _focusNode.unfocus();
         _popoverController.close();
@@ -1200,6 +1201,8 @@ class SelectState<T> extends State<Select<T>>
 
   @override
   void dispose() {
+    if (widget.focusNode == null) _focusNode.dispose();
+    _valueNotifier.dispose();
     _popoverController.dispose();
     super.dispose();
   }
@@ -1216,10 +1219,14 @@ class SelectState<T> extends State<Select<T>>
   }
 
   bool _onChanged(Object? value, bool selected) {
+    if (!mounted || widget.enabled == false || widget.onChanged == null) {
+      return false;
+    }
     if (!selected && !_canUnselect) {
       return false;
     }
-    var selectionHandler = widget.valueSelectionHandler ??
+    var selectionHandler =
+        widget.valueSelectionHandler ??
         _defaultSingleSelectValueSelectionHandler;
     var newValue = selectionHandler(widget.value, value, selected);
     widget.onChanged?.call(newValue);
@@ -1237,126 +1244,151 @@ class SelectState<T> extends State<Select<T>>
     final theme = Theme.of(context);
     final scaling = theme.scaling;
     final densityGap = theme.density.baseGap * scaling;
-    final baseStyle =
-        widget.filled ? ButtonVariance.secondary : ButtonVariance.outline;
-    final insets = _padding ?? (theme.style == ShadcnStyle.felorx
-        ? EdgeInsets.symmetric(
-            horizontal: theme.density.baseContentPadding * scaling,
-            vertical: theme.fieldVerticalPadding,
-          )
-        : baseStyle.padding(context, const {}));
-    var enabled = widget.enabled ?? widget.onChanged != null;
-    return IntrinsicWidth(
-      child: ConstrainedBox(
-        constraints: widget.constraints ?? const BoxConstraints(),
-        child: TapRegion(
-          onTapOutside: (event) {
-            _focusNode.unfocus();
-          },
-          child: Button(
-            enabled: enabled,
-            disableHoverEffect: _disableHoverEffect,
-            focusNode: _focusNode,
-            style: baseStyle.copyWith(
-              decoration: _borderRadius != null || _decoration != null
-                  ? _overrideDecoration
-                  : null,
-              padding: (_, states, value) => EdgeInsets.zero,
-            ),
-            onPressed: widget.onChanged == null
-                ? null
-                : () {
-                    // to prevent entire ListView from rebuilding
-                    // while the Data<SelectData> is being updated
-                    GlobalKey popupKey = GlobalKey();
-                    _popoverController
-                        .show(
-                      context: context,
-                      offset: Offset(0, densityGap),
-                      alignment: _popoverAlignment,
-                      anchorAlignment: _popoverAnchorAlignment,
-                      widthConstraint: widget.popupWidthConstraint,
-                      overlayBarrier: OverlayBarrier(
-                        padding: EdgeInsets.symmetric(vertical: densityGap),
-                        borderRadius: BorderRadius.circular(theme.radiusLg),
-                      ),
-                      builder: (context) {
-                        return ConstrainedBox(
-                          constraints: _popupConstraints ??
-                              BoxConstraints(
-                                maxHeight:
-                                    Select.kDefaultSelectMaxHeight * scaling,
+    final baseStyle = widget.filled
+        ? ButtonVariance.secondary
+        : ButtonVariance.outline;
+    final insets =
+        _padding ??
+        (theme.style == ShadcnStyle.felorx
+            ? EdgeInsets.symmetric(
+                horizontal: theme.density.baseContentPadding * scaling,
+                vertical: theme.fieldVerticalPadding,
+              )
+            : baseStyle.padding(context, const {}));
+    var enabled = widget.enabled != false && widget.onChanged != null;
+    return ListenableBuilder(
+      listenable: _popoverController,
+      builder: (context, content) => Semantics(
+        expanded: _popoverController.hasOpenPopover,
+        child: content,
+      ),
+      child: IntrinsicWidth(
+        child: ConstrainedBox(
+          constraints: widget.constraints ?? const BoxConstraints(),
+          child: TapRegion(
+            onTapOutside: (event) {
+              _focusNode.unfocus();
+            },
+            child: Button(
+              enabled: enabled,
+              disableHoverEffect: _disableHoverEffect,
+              focusNode: _focusNode,
+              style: baseStyle.copyWith(
+                decoration: _borderRadius != null || _decoration != null
+                    ? _overrideDecoration
+                    : null,
+                padding: (_, states, value) => EdgeInsets.zero,
+              ),
+              onPressed: widget.onChanged == null
+                  ? null
+                  : () {
+                      // to prevent entire ListView from rebuilding
+                      // while the Data<SelectData> is being updated
+                      GlobalKey popupKey = GlobalKey();
+                      _popoverController
+                          .show(
+                            context: context,
+                            offset: Offset(0, densityGap),
+                            alignment: _popoverAlignment,
+                            anchorAlignment: _popoverAnchorAlignment,
+                            widthConstraint: widget.popupWidthConstraint,
+                            overlayBarrier: OverlayBarrier(
+                              padding: EdgeInsets.symmetric(
+                                vertical: densityGap,
                               ),
-                          child: ListenableBuilder(
-                            listenable: _valueNotifier,
-                            builder: (context, _) {
-                              return Data.inherit(
-                                key: ValueKey(widget.value),
-                                data: SelectData(
-                                  enabled: enabled,
-                                  autoClose: _autoClosePopover,
-                                  isSelected: _isSelected,
-                                  onChanged: _onChanged,
-                                  hasSelection: widget.value != null,
-                                ),
-                                child: Builder(
-                                  key: popupKey,
-                                  builder: (context) {
-                                    return widget.popup(context);
+                              borderRadius: BorderRadius.circular(
+                                theme.radiusLg,
+                              ),
+                            ),
+                            builder: (context) {
+                              return ConstrainedBox(
+                                constraints:
+                                    _popupConstraints ??
+                                    BoxConstraints(
+                                      maxHeight:
+                                          Select.kDefaultSelectMaxHeight *
+                                          scaling,
+                                    ),
+                                child: ListenableBuilder(
+                                  listenable: _valueNotifier,
+                                  builder: (context, _) {
+                                    return Data.inherit(
+                                      key: ValueKey(widget.value),
+                                      data: SelectData(
+                                        enabled: enabled,
+                                        autoClose: _autoClosePopover,
+                                        isSelected: _isSelected,
+                                        onChanged: _onChanged,
+                                        hasSelection: widget.value != null,
+                                      ),
+                                      child: Builder(
+                                        key: popupKey,
+                                        builder: (context) {
+                                          return widget.popup(context);
+                                        },
+                                      ),
+                                    );
                                   },
                                 ),
                               );
                             },
-                          ),
-                        );
-                      },
-                    )
-                        .then((value) {
-                      _focusNode.requestFocus();
-                    });
-                  },
-            // Let the whole row (including multi-select chips and arrows)
-            // borrow the trigger's padding under tight height constraints.
-            child: ControlPadding(
-              padding: insets.resolve(Directionality.of(context)),
-              child: WidgetStatesProvider.boundary(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Data.inherit(
-                      data: SelectData(
-                        enabled: enabled,
-                        autoClose: _autoClosePopover,
-                        isSelected: _isSelected,
-                        onChanged: _onChanged,
-                        hasSelection: widget.value != null,
+                          )
+                          .then((value) {
+                            if (mounted &&
+                                widget.enabled != false &&
+                                widget.onChanged != null) {
+                              _focusNode.requestFocus();
+                            }
+                          });
+                    },
+              // Let the whole row (including multi-select chips and arrows)
+              // borrow the trigger's padding under tight height constraints.
+              child: ControlPadding(
+                padding: insets.resolve(Directionality.of(context)),
+                child: WidgetStatesProvider.boundary(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Data.inherit(
+                        data: SelectData(
+                          enabled: enabled,
+                          autoClose: _autoClosePopover,
+                          isSelected: _isSelected,
+                          onChanged: _onChanged,
+                          hasSelection: widget.value != null,
+                        ),
+                        child: Expanded(
+                          child:
+                              widget.value != null &&
+                                  (widget.showValuePredicate?.call(
+                                        widget.value as T,
+                                      ) ??
+                                      true)
+                              ? Builder(
+                                  builder: (context) {
+                                    return ControlLabel(
+                                      child: widget.itemBuilder(
+                                        context,
+                                        widget.value as T,
+                                      ),
+                                    );
+                                  },
+                                )
+                              : _placeholder,
+                        ),
                       ),
-                      child: Expanded(
-                        child: widget.value != null &&
-                                (widget.showValuePredicate?.call(
-                                      widget.value as T,
-                                    ) ??
-                                    true)
-                            ? Builder(
-                                builder: (context) {
-                                  return ControlLabel(child: widget.itemBuilder(
-                                    context,
-                                    widget.value as T,
-                                  ));
-                                },
-                              )
-                            : _placeholder,
+                      SizedBox(width: 8 * scaling),
+                      IconTheme.merge(
+                        data: IconThemeData(
+                          color: theme.colorScheme.foreground,
+                          opacity: 0.5,
+                        ),
+                        child: const Icon(
+                          LucideIcons.chevronsUpDown,
+                        ).iconSmall(),
                       ),
-                    ),
-                    SizedBox(width: 8 * scaling),
-                    IconTheme.merge(
-                      data: IconThemeData(
-                        color: theme.colorScheme.foreground,
-                        opacity: 0.5,
-                      ),
-                      child: const Icon(LucideIcons.chevronsUpDown).iconSmall(),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1850,12 +1882,21 @@ class _SelectPopupState<T> extends State<SelectPopup<T>>
   }
 
   @override
+  void dispose() {
+    if (widget.searchController == null) _searchController.dispose();
+    if (widget.scrollController == null) _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(covariant SelectPopup<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.searchController != oldWidget.searchController) {
+      if (oldWidget.searchController == null) _searchController.dispose();
       _searchController = widget.searchController ?? TextEditingController();
     }
     if (widget.scrollController != oldWidget.scrollController) {
+      if (oldWidget.scrollController == null) _scrollController.dispose();
       _scrollController = widget.scrollController ?? ScrollController();
     }
   }

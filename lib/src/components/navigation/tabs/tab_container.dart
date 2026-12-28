@@ -315,7 +315,7 @@ class TabContainer extends StatelessWidget
         compTheme?.builder ??
         (context, children) => Column(children: children);
     final tabChildBuilder =
-        childBuilder ?? compTheme?.childBuilder ?? ((_, __, child) => child);
+        childBuilder ?? compTheme?.childBuilder ?? ((_, _, child) => child);
 
     List<Widget> wrappedChildren = [];
     int index = 0;

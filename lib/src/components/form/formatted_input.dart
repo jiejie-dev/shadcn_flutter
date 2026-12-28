@@ -418,11 +418,12 @@ class _EditablePartWidgetState extends State<_EditablePartWidget> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.length != widget.length) {
       final oldValue = _controller.value;
+      _controller.dispose();
       _controller = _EditablePartController(
         maxLength: widget.length,
         hasPlaceholder: widget.placeholder != null,
         text: oldValue.text,
-      );
+      )..addListener(_onTextChanged);
     } else if (widget.data.initialValue != oldWidget.data.initialValue) {
       // Update text if initialValue changes externally
       if (_controller.text != widget.data.initialValue) {
@@ -442,6 +443,7 @@ class _EditablePartWidgetState extends State<_EditablePartWidget> {
 
   @override
   void dispose() {
+    _controller.dispose();
     if (widget.data.controller != null) {
       widget.data.controller!.removeListener(_onFormattedInputControllerChange);
     }
@@ -1140,9 +1142,11 @@ class _FormattedObjectInputState<T> extends State<FormattedObjectInput<T>> {
   @override
   void initState() {
     super.initState();
-    _controller = widget.controller ?? _FormattedObjectController<T>();
-    List<String?> values = widget.converter
-        .convertA(widget.initialValue ?? widget.controller?.value);
+    _controller =
+        widget.controller ?? _FormattedObjectController<T>(widget.initialValue);
+    List<String?> values = widget.converter.convertA(
+      widget.initialValue ?? widget.controller?.value,
+    );
     List<FormattedValuePart> valueParts = [];
     int partIndex = 0;
     for (var i = 0; i < widget.parts.length; i++) {
@@ -1159,9 +1163,7 @@ class _FormattedObjectInputState<T> extends State<FormattedObjectInput<T>> {
         valueParts.add(FormattedValuePart(part));
       }
     }
-    _formattedController = FormattedInputController(
-      FormattedValue(valueParts),
-    );
+    _formattedController = FormattedInputController(FormattedValue(valueParts));
     _formattedController.addListener(_onFormattedControllerUpdate);
     _controller.addListener(_onControllerUpdate);
   }
@@ -1169,11 +1171,20 @@ class _FormattedObjectInputState<T> extends State<FormattedObjectInput<T>> {
   @override
   void didUpdateWidget(covariant FormattedObjectInput<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!listEquals(widget.parts, oldWidget.parts)) {
+    final replaced = widget.controller != oldWidget.controller;
+    if (replaced) {
+      final previous = _controller;
+      previous.removeListener(_onControllerUpdate);
+      _controller =
+          widget.controller ?? _FormattedObjectController<T>(previous.value);
+      _controller.addListener(_onControllerUpdate);
+      if (oldWidget.controller == null) previous.dispose();
+    }
+    if (replaced || !listEquals(widget.parts, oldWidget.parts)) {
       List<String?> values = widget.converter.convertA(_controller.value);
       List<FormattedValuePart> valueParts = [];
-      List<FormattedValuePart> oldValues =
-          _formattedController.value.values.toList();
+      List<FormattedValuePart> oldValues = _formattedController.value.values
+          .toList();
       int partIndex = 0;
       for (var i = 0; i < widget.parts.length; i++) {
         var part = widget.parts[i];
@@ -1182,8 +1193,9 @@ class _FormattedObjectInputState<T> extends State<FormattedObjectInput<T>> {
           if (value != null) {
             valueParts.add(part.withValue(value));
           } else {
-            var oldValue =
-                partIndex < oldValues.length ? oldValues[partIndex] : null;
+            var oldValue = partIndex < oldValues.length
+                ? oldValues[partIndex]
+                : null;
             if (oldValue != null) {
               valueParts.add(oldValue);
             } else {
@@ -1274,6 +1286,9 @@ class _FormattedObjectInputState<T> extends State<FormattedObjectInput<T>> {
 
   @override
   void dispose() {
+    _popoverController.dispose();
+    _controller.removeListener(_onControllerUpdate);
+    if (widget.controller == null) _controller.dispose();
     _formattedController.dispose();
     super.dispose();
   }

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 import '../../../shadcn_flutter.dart';
 
@@ -663,6 +664,15 @@ class _SliderState extends State<Slider>
 
   bool _focusing = false;
   bool _focusingEnd = false;
+  late NumberFormat _numberFormat;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _numberFormat = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toString(),
+    );
+  }
 
   bool get enabled => widget.enabled ?? widget.onChanged != null;
 
@@ -750,17 +760,19 @@ class _SliderState extends State<Slider>
     final theme = Theme.of(context);
     final scaling = theme.scaling;
     final densityGap = theme.density.baseGap * scaling;
+    final height = max(theme.minimumTouchTarget, 16 * scaling);
     return Container(
       constraints: BoxConstraints(
         minWidth: 20 * scaling,
-        minHeight: 16 * scaling,
-        maxHeight: 16 * scaling,
+        minHeight: height,
+        maxHeight: height,
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: densityGap * 0.5),
         child: LayoutBuilder(
           builder: (context, constraints) {
             return GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTapDown: !enabled
                   ? null
                   : widget.value.isRanged
@@ -1013,9 +1025,9 @@ class _SliderState extends State<Slider>
                               widget.onChangeEnd != null)
                           ? SystemMouseCursors.basic
                           : SystemMouseCursors.basic,
-                  child: widget.value.isRanged
+                  child: Center(child: SizedBox(height: 16 * scaling, child: widget.value.isRanged
                       ? buildRangedSlider(context, constraints, theme)
-                      : buildSingleSlider(context, constraints, theme)),
+                      : buildSingleSlider(context, constraints, theme)))),
             );
           },
         ),
@@ -1217,14 +1229,15 @@ class _SliderState extends State<Slider>
   }
 
   Widget buildThumb(
-      BuildContext context,
-      BoxConstraints constraints,
-      ThemeData theme,
-      double value,
-      bool focusing,
-      ValueChanged<bool> onFocusing,
-      VoidCallback onIncrease,
-      VoidCallback onDecrease) {
+    BuildContext context,
+    BoxConstraints constraints,
+    ThemeData theme,
+    double value,
+    bool focusing,
+    ValueChanged<bool> onFocusing,
+    VoidCallback onIncrease,
+    VoidCallback onDecrease,
+  ) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
     final compTheme =
@@ -1232,16 +1245,40 @@ class _SliderState extends State<Slider>
     if (widget.divisions != null) {
       value = (value * widget.divisions!).round() / widget.divisions!;
     }
+    String describe(double position) {
+      final divisions = widget.divisions;
+      position = position.clamp(0, 1);
+      if (divisions != null) {
+        position = (position * divisions).round() / divisions;
+      }
+      return _numberFormat.format(
+        position * (widget.max - widget.min) + widget.min,
+      );
+    }
+
+    final step = 1 / (widget.divisions ?? 100);
+    final increased = describe(value + (widget.increaseStep ?? step));
+    final decreased = describe(value - (widget.decreaseStep ?? step));
+    final current = describe(value);
     return AnimatedValueBuilder(
-        duration: _dragging && widget.divisions == null
-            ? Duration.zero
-            : kDefaultDuration,
-        curve: Curves.easeInOut,
-        lerp: lerpDouble,
-        value: value,
-        builder: (context, value, _) {
-          return Positioned(
-            left: value! * constraints.maxWidth - 8 * scaling,
+      duration: _dragging && widget.divisions == null
+          ? Duration.zero
+          : kDefaultDuration,
+      curve: Curves.easeInOut,
+      lerp: lerpDouble,
+      value: value,
+      builder: (context, value, _) {
+        return Positioned(
+          left: value! * constraints.maxWidth - 8 * scaling,
+          child: Semantics(
+            container: true,
+            slider: true,
+            enabled: enabled,
+            value: current,
+            increasedValue: increased,
+            decreasedValue: decreased,
+            onIncrease: enabled ? onIncrease : null,
+            onDecrease: enabled ? onDecrease : null,
             child: FocusableActionDetector(
               enabled: enabled,
               onShowFocusHighlight: (showHighlight) {
@@ -1280,15 +1317,15 @@ class _SliderState extends State<Slider>
                   border: Border.all(
                     color: focusing
                         ? (enabled
-                            ? (compTheme?.thumbFocusedBorderColor ??
-                                theme.colorScheme.ring)
-                            : (compTheme?.disabledValueColor ??
-                                theme.colorScheme.mutedForeground))
+                              ? (compTheme?.thumbFocusedBorderColor ??
+                                    theme.colorScheme.ring)
+                              : (compTheme?.disabledValueColor ??
+                                    theme.colorScheme.mutedForeground))
                         : (enabled
-                            ? (compTheme?.thumbBorderColor ??
-                                theme.colorScheme.primary.scaleAlpha(0.5))
-                            : (compTheme?.disabledValueColor ??
-                                theme.colorScheme.mutedForeground)),
+                              ? (compTheme?.thumbBorderColor ??
+                                    theme.colorScheme.primary.scaleAlpha(0.5))
+                              : (compTheme?.disabledValueColor ??
+                                    theme.colorScheme.mutedForeground)),
                     width: focusing ? 2 * scaling : 1 * scaling,
                     strokeAlign: focusing
                         ? BorderSide.strokeAlignOutside
@@ -1297,8 +1334,10 @@ class _SliderState extends State<Slider>
                 ),
               ),
             ),
-          );
-        });
+          ),
+        );
+      },
+    );
   }
 
   Widget buildRangedSlider(

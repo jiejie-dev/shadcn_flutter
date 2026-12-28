@@ -348,7 +348,7 @@ class _SwitchState extends State<Switch> with FormValueSupplier<bool, Switch> {
     formValue = widget.value;
   }
 
-  bool get _enabled => widget.enabled ?? widget.onChanged != null;
+  bool get _enabled => widget.enabled != false && widget.onChanged != null;
 
   @override
   void didUpdateWidget(covariant Switch oldWidget) {
@@ -371,17 +371,20 @@ class _SwitchState extends State<Switch> with FormValueSupplier<bool, Switch> {
     final compTheme =
         widget.theme ?? ComponentTheme.maybeOf<SwitchTheme>(context);
     final gap = styleValue(
-        widgetValue: widget.gap,
-        themeValue: compTheme?.gap,
-        defaultValue: 8 * scaling);
+      widgetValue: widget.gap,
+      themeValue: compTheme?.gap,
+      defaultValue: theme.choiceLabelGap,
+    );
     final activeColor = styleValue(
-        widgetValue: widget.activeColor,
-        themeValue: compTheme?.activeColor,
-        defaultValue: theme.colorScheme.primary);
+      widgetValue: widget.activeColor,
+      themeValue: compTheme?.activeColor,
+      defaultValue: theme.colorScheme.primary,
+    );
     final inactiveColor = styleValue(
-        widgetValue: widget.inactiveColor,
-        themeValue: compTheme?.inactiveColor,
-        defaultValue: theme.colorScheme.input);
+      widgetValue: widget.inactiveColor,
+      themeValue: compTheme?.inactiveColor,
+      defaultValue: theme.colorScheme.input,
+    );
     final activeThumbColor = styleValue(
       widgetValue: widget.activeThumbColor,
       themeValue: compTheme?.activeThumbColor,
@@ -390,104 +393,120 @@ class _SwitchState extends State<Switch> with FormValueSupplier<bool, Switch> {
           : foregroundOn(activeColor),
     );
     final inactiveThumbColor = styleValue(
-        widgetValue: widget.inactiveThumbColor,
-        themeValue: compTheme?.inactiveThumbColor,
-        defaultValue: theme.colorScheme.foreground);
+      widgetValue: widget.inactiveThumbColor,
+      themeValue: compTheme?.inactiveThumbColor,
+      defaultValue: theme.colorScheme.foreground,
+    );
     final borderRadius = styleValue<BorderRadiusGeometry>(
-        widgetValue: widget.borderRadius,
-        themeValue: compTheme?.borderRadius,
-        defaultValue: BorderRadius.circular(theme.radiusXl));
-    return FocusOutline(
-      focused: _focusing && _enabled,
-      borderRadius: optionallyResolveBorderRadius(context, borderRadius) ??
-          BorderRadius.circular(theme.radiusXl),
-      child: GestureDetector(
-        behavior: theme.usesTouchDensity ? HitTestBehavior.opaque : null,
-        onTap: _enabled
-            ? () {
-                widget.onChanged?.call(!widget.value);
-              }
-            : null,
-        child: FocusableActionDetector(
-          enabled: _enabled,
-          onShowFocusHighlight: (value) {
-            setState(() {
-              _focusing = value;
-            });
-          },
-          actions: {
-            ActivateIntent: CallbackAction(
-              onInvoke: (Intent intent) {
-                widget.onChanged?.call(!widget.value);
-                return true;
-              },
-            ),
-          },
-          shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-          },
-          mouseCursor: _enabled
-              ? SystemMouseCursors.basic
-              : SystemMouseCursors.forbidden,
-          child: ConstrainedBox(
-            constraints: theme.usesTouchDensity
-                ? BoxConstraints(minHeight: 44 * scaling, minWidth: 44 * scaling)
-                : const BoxConstraints(),
-            child: Row(
-              mainAxisAlignment: theme.usesTouchDensity
-                  ? MainAxisAlignment.center
-                  : MainAxisAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.leading != null)
-                  ControlLabel(child: widget.leading!),
-                if (widget.leading != null) SizedBox(width: gap),
-                AnimatedContainer(
-                  duration: kSwitchDuration,
-                  width: (32 + 4) * scaling,
-                  height: (16 + 4) * scaling,
-                  padding: EdgeInsets.all(densityGap * 0.25),
-                  decoration: BoxDecoration(
-                    borderRadius:
-                        optionallyResolveBorderRadius(context, borderRadius) ??
-                            BorderRadius.circular(theme.radiusXl),
-                    color: !_enabled
-                        ? theme.colorScheme.muted
-                        : widget.value
-                            ? activeColor
-                            : inactiveColor,
-                  ),
-                  child: Stack(
-                    children: [
-                      AnimatedPositionedDirectional(
-                        duration: kSwitchDuration,
-                        curve: Curves.easeInOut,
-                        start: widget.value ? 16 * scaling : 0,
-                        top: 0,
-                        bottom: 0,
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(theme.radiusLg),
-                              color: !_enabled
-                                  ? theme.colorScheme.mutedForeground
-                                  : widget.value
-                                      ? activeThumbColor
-                                      : inactiveThumbColor,
+      widgetValue: widget.borderRadius,
+      themeValue: compTheme?.borderRadius,
+      defaultValue: BorderRadius.circular(theme.radiusXl),
+    );
+    return Semantics(
+      toggled: widget.value,
+      enabled: _enabled,
+      child: FocusOutline(
+        focused: _focusing && _enabled,
+        borderRadius:
+            optionallyResolveBorderRadius(context, borderRadius) ??
+            BorderRadius.circular(theme.radiusXl),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _enabled
+              ? () {
+                  widget.onChanged?.call(!widget.value);
+                }
+              : null,
+          child: FocusableActionDetector(
+            enabled: _enabled,
+            onShowFocusHighlight: (value) {
+              setState(() {
+                _focusing = value;
+              });
+            },
+            actions: {
+              ActivateIntent: CallbackAction(
+                onInvoke: (Intent intent) {
+                  widget.onChanged?.call(!widget.value);
+                  return true;
+                },
+              ),
+            },
+            shortcuts: const {
+              SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+              SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+            },
+            mouseCursor: _enabled
+                ? SystemMouseCursors.basic
+                : SystemMouseCursors.forbidden,
+            child: ConstrainedBox(
+              constraints: theme.touchConstraints,
+              child: Row(
+                mainAxisAlignment: theme.minimumTouchTarget > 0
+                    ? MainAxisAlignment.center
+                    : MainAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.leading != null)
+                    Flexible(child: ControlLabel(child: widget.leading!)),
+                  if (widget.leading != null) SizedBox(width: gap),
+                  AnimatedContainer(
+                    duration: ThemeData.controlDuration(
+                      context,
+                      kSwitchDuration,
+                    ),
+                    width: (32 + 4) * scaling,
+                    height: (16 + 4) * scaling,
+                    padding: EdgeInsets.all(densityGap * 0.25),
+                    decoration: BoxDecoration(
+                      borderRadius:
+                          optionallyResolveBorderRadius(
+                            context,
+                            borderRadius,
+                          ) ??
+                          BorderRadius.circular(theme.radiusXl),
+                      color: !_enabled
+                          ? theme.colorScheme.muted
+                          : widget.value
+                          ? activeColor
+                          : inactiveColor,
+                    ),
+                    child: Stack(
+                      children: [
+                        AnimatedPositionedDirectional(
+                          duration: ThemeData.controlDuration(
+                            context,
+                            kSwitchDuration,
+                          ),
+                          curve: Curves.easeInOut,
+                          start: widget.value ? theme.indicatorSize : 0,
+                          top: 0,
+                          bottom: 0,
+                          child: AspectRatio(
+                            aspectRatio: 1,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(
+                                  theme.radiusLg,
+                                ),
+                                color: !_enabled
+                                    ? theme.colorScheme.mutedForeground
+                                    : widget.value
+                                    ? activeThumbColor
+                                    : inactiveThumbColor,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                if (widget.trailing != null) SizedBox(width: gap),
-                if (widget.trailing != null)
-                  ControlLabel(child: widget.trailing!),
-              ],
+                  if (widget.trailing != null) SizedBox(width: gap),
+                  if (widget.trailing != null)
+                    Flexible(child: ControlLabel(child: widget.trailing!)),
+                ],
+              ),
             ),
           ),
         ),

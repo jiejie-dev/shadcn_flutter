@@ -804,7 +804,8 @@ class _CarouselState extends State<Carousel>
   void didUpdateWidget(covariant Carousel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.controller != oldWidget.controller) {
-      oldWidget.controller?.removeListener(_onControllerChange);
+      _controller.removeListener(_onControllerChange);
+      if (oldWidget.controller == null) _controller.dispose();
       _controller = widget.controller ?? CarouselController();
       _controller.addListener(_onControllerChange);
       _dispatchControllerChange();
@@ -835,10 +836,7 @@ class _CarouselState extends State<Carousel>
   @override
   void dispose() {
     _controller.removeListener(_onControllerChange);
-    // DO NOT DISPOSE CONTROLLER
-    // CONTROLLER might not belong to this state
-    // Removing our  listener from the controller is enough
-    // _controller.dispose();
+    if (widget.controller == null) _controller.dispose();
     _ticker.dispose();
     super.dispose();
   }

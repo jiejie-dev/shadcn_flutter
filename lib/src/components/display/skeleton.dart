@@ -201,14 +201,15 @@ class ShadcnSkeletonizerConfigLayer extends StatelessWidget {
       themeValue: compTheme?.enableSwitchAnimation,
       defaultValue: true,
     );
+    final reduced = ThemeData.prefersReducedMotion(context);
     return SkeletonizerConfig(
       data: SkeletonizerConfigData(
         effect: PulseEffect(
           duration: durationValue,
           from: fromValue,
-          to: toValue,
+          to: reduced ? fromValue : toValue,
         ),
-        enableSwitchAnimation: enableSwitchAnimationValue,
+        enableSwitchAnimation: !reduced && enableSwitchAnimationValue,
       ),
       child: child,
     );

@@ -220,7 +220,9 @@ class _ControlledComponentAdapterState<T>
   @override
   void initState() {
     super.initState();
-    T? value = widget.controller?.value ?? widget.initialValue;
+    T? value = widget.controller == null
+        ? widget.initialValue
+        : widget.controller!.value;
     assert(value is T, 'Either controller or initialValue must be provided');
     _value = value as T;
     widget.controller?.addListener(_onControllerChanged);
@@ -237,11 +239,19 @@ class _ControlledComponentAdapterState<T>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller?.removeListener(_onControllerChanged);
+      if (widget.controller != null) _value = widget.controller!.value;
       widget.controller?.addListener(_onControllerChanged);
     }
   }
 
+  @override
+  void dispose() {
+    widget.controller?.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
   void _onChanged(T value) {
+    if (!mounted || !widget.enabled) return;
     widget.onChanged?.call(value);
     final controller = widget.controller;
     if (controller != null) {

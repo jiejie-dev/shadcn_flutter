@@ -757,7 +757,7 @@ class ShadcnLayer extends StatelessWidget {
               ? const FixedTooltipOverlayHandler()
               : const PopoverOverlayHandler()),
       child: ShadcnAnimatedTheme(
-        duration: kDefaultDuration,
+        duration: enableThemeAnimation ? kDefaultDuration : Duration.zero,
         data: scaledTheme,
         child: Builder(
           builder: (context) {
@@ -844,7 +844,7 @@ class ShadcnAnimatedTheme extends StatelessWidget {
     }
     return AnimatedTheme(
       data: data,
-      duration: duration,
+      duration: ThemeData.controlDuration(context, duration),
       curve: curve,
       child: child,
     );

@@ -314,9 +314,20 @@ class _PhoneInputState extends State<PhoneInput>
     super.didUpdateWidget(oldWidget);
     if (widget.controller != oldWidget.controller) {
       _controller.removeListener(_dispatchChanged);
-      _controller = widget.controller ?? TextEditingController();
+      final previous = _controller;
+      _controller =
+          widget.controller ?? TextEditingController.fromValue(previous.value);
+      if (oldWidget.controller == null) previous.dispose();
+      formValue = value;
       _controller.addListener(_dispatchChanged);
     }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_dispatchChanged);
+    if (widget.controller == null) _controller.dispose();
+    super.dispose();
   }
 
   void _dispatchChanged() {

@@ -1790,7 +1790,7 @@ class FormEntryState extends State<FormEntry> with FormFieldHandle {
     var newController = Data.maybeOf<FormController>(context);
     if (oldController != newController) {
       oldController?.removeListener(_onControllerChanged);
-      // oldController?.detach(this);
+      oldController?._detach(this);
       _controller = newController;
       _onControllerChanged();
       newController?.addListener(_onControllerChanged);
@@ -1804,8 +1804,18 @@ class FormEntryState extends State<FormEntry> with FormFieldHandle {
   @override
   void dispose() {
     _controller?.removeListener(_onControllerChanged);
-    // _controller?.detach(this);
+    _controller?._detach(this);
+    _toWaitCounter++;
+    _validity.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(FormEntry oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.validator != widget.validator && _cachedValue != null) {
+      revalidate();
+    }
   }
 
   void _onControllerChanged() {
@@ -2188,6 +2198,36 @@ class FormController extends ChangeNotifier {
   final Map<FormKey, _ValidatorResultStash> _validity = {};
 
   bool _disposed = false;
+  final _owners = <FormKey, FormFieldHandle>{};
+  int _revision = 0;
+  Future<SubmissionResult>? _pending;
+
+  void _changed() {
+    _revision++;
+    _pending = null;
+  }
+
+  FutureOr<ValidationResult?> _validate(
+    BuildContext context,
+    Validator validator,
+    Object? value,
+    FormValidationMode mode,
+  ) {
+    FutureOr<ValidationResult?> result;
+    try {
+      result = validator.validate(context, value, mode);
+    } on Exception {
+      return InvalidResult(
+        ShadcnLocalizations.of(context).invalidValue,
+        state: mode,
+      );
+    }
+    if (result is! Future<ValidationResult?>) return result;
+    final fallback = ShadcnLocalizations.of(context).invalidValue;
+    return result.onError<Exception>(
+      (_, _) => InvalidResult(fallback, state: mode),
+    );
+  }
 
   /// A map of all current form field values keyed by their [FormKey].
   ///
@@ -2206,6 +2246,10 @@ class FormController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _changed();
+    _owners.clear();
+    _attachedInputs.clear();
+    _validity.clear();
     super.dispose();
   }
 
@@ -2309,7 +2353,7 @@ class FormController extends ChangeNotifier {
       var key = entry.key;
       var value = entry.value;
       if (value.validator != null) {
-        var future = value.validator!.validate(context, value.value, state);
+        var future = _validate(context, value.validator!, value.value, state);
         if (_validity[key]?.result != future) {
           if (future is Future<ValidationResult?>) {
             _validity[key] = _ValidatorResultStash(future, state);
@@ -2356,21 +2400,30 @@ class FormController extends ChangeNotifier {
   /// - [forceRevalidate] (`bool`, default: `false`): Force revalidation even if unchanged.
   ///
   /// Returns: `FutureOr<ValidationResult?>` — validation result if applicable.
-  FutureOr<ValidationResult?> attach(BuildContext context,
-      FormFieldHandle handle, Object? value, Validator? validator,
-      [bool forceRevalidate = false]) {
+  FutureOr<ValidationResult?> attach(
+    BuildContext context,
+    FormFieldHandle handle,
+    Object? value,
+    Validator? validator, [
+    bool forceRevalidate = false,
+  ]) {
     final key = handle.formKey;
     final oldState = _attachedInputs[key];
+    final sameOwner = identical(_owners[key], handle);
+    _owners[key] = handle;
     var state = FormValueState(value: value, validator: validator);
-    if (oldState == state && !forceRevalidate) {
+    if (sameOwner && oldState == state && !forceRevalidate) {
       return _validity[key]?.result;
     }
     var lifecycle = oldState == null
         ? FormValidationMode.initial
         : FormValidationMode.changed;
+    _changed();
     _attachedInputs[key] = state;
     // validate
-    var future = validator?.validate(context, value, lifecycle);
+    var future = validator == null
+        ? null
+        : _validate(context, validator, value, lifecycle);
     if (future is Future<ValidationResult?>) {
       _validity[key] = _ValidatorResultStash(future, lifecycle);
       future.then((value) {
@@ -2397,8 +2450,12 @@ class FormController extends ChangeNotifier {
         continue;
       }
       if (value.validator != null && value.validator!.shouldRevalidate(key)) {
-        var revalidateResult =
-            value.validator!.validate(context, value.value, lifecycle);
+        var revalidateResult = _validate(
+          context,
+          value.validator!,
+          value.value,
+          lifecycle,
+        );
         revalidate[k] = revalidateResult;
       }
     }
@@ -2407,7 +2464,9 @@ class FormController extends ChangeNotifier {
       var future = entry.value;
       var attachedInput = _attachedInputs[k]!;
       attachedInput = FormValueState(
-          value: attachedInput.value, validator: attachedInput.validator);
+        value: attachedInput.value,
+        validator: attachedInput.validator,
+      );
       _attachedInputs[k] = attachedInput;
       if (future is Future<ValidationResult?>) {
         _validity[k] = _ValidatorResultStash(future, lifecycle);
@@ -2435,18 +2494,18 @@ class FormController extends ChangeNotifier {
     return _validity[key]?.result;
   }
 
-  // void detach(FormFieldHandle key) {
-  //   if (_attachedInputs.containsKey(key)) {
-  //     final oldValue = _attachedInputs.remove(key);
-  //     _validity.remove(key);
-  //     WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-  //       if (_disposed) {
-  //         return;
-  //       }
-  //       notifyListeners();
-  //     });
-  //   }
-  // }
+  void _detach(FormFieldHandle handle) {
+    final key = handle.formKey;
+    // A replacement can attach in the same frame before its predecessor unmounts.
+    if (!identical(_owners[key], handle)) return;
+    _owners.remove(key);
+    _attachedInputs.remove(key);
+    _validity.remove(key);
+    _changed();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed) notifyListeners();
+    });
+  }
 }
 
 /// State class for the [Form] widget that manages form controller lifecycle.
@@ -2464,6 +2523,12 @@ class FormController extends ChangeNotifier {
 /// - [Form], the widget that uses this state
 /// - [FormController], the controller managed by this state
 class FormState extends State<Form> {
+  @override
+  void dispose() {
+    if (widget.controller == null) _controller.dispose();
+    super.dispose();
+  }
+
   late FormController _controller;
 
   @override
@@ -2476,6 +2541,7 @@ class FormState extends State<Form> {
   void didUpdateWidget(covariant Form oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.controller != oldWidget.controller) {
+      if (oldWidget.controller == null) _controller.dispose();
       _controller = widget.controller ?? FormController();
     }
   }
@@ -2517,7 +2583,7 @@ class FormEntryErrorBuilder extends StatelessWidget {
       var validityListenable = formController.validity;
       return ListenableBuilder(
           listenable: Listenable.merge([
-            if (validityListenable != null) validityListenable,
+            ?validityListenable,
           ]),
           builder: (context, child) {
             var validity = validityListenable?.value;
@@ -2649,53 +2715,49 @@ extension FormExtension on BuildContext {
     assert(formState != null, 'Form not found');
     final formController = Data.maybeFind<FormController>(this);
     assert(formController != null, 'Form not found');
-    final values = <FormKey, Object?>{};
-    for (var entry in formController!._attachedInputs.entries) {
-      var key = entry.key;
-      var value = entry.value;
-      values[key] = value.value;
-    }
-    formController.revalidate(this, FormValidationMode.submitted);
-    var errors = <FormKey, ValidationResult>{};
-    var iterator = formController._validity.entries.iterator;
-    var result = _chainedSubmitForm(values, errors, iterator);
-    if (result is Future<SubmissionResult>) {
-      return result.then((value) {
-        if (value.errors.isNotEmpty) {
-          return value;
-        }
-        formState?.widget.onSubmit?.call(this, values);
-        return value;
-      });
-    }
-    if (result.errors.isNotEmpty) {
-      return result;
-    }
-    formState?.widget.onSubmit?.call(this, values);
-    return result;
-  }
+    final controller = formController!;
+    final pending = controller._pending;
+    if (pending != null) return pending;
+    final revision = controller._revision;
+    final values = controller.values;
+    controller.revalidate(this, FormValidationMode.submitted);
+    final errors = <FormKey, ValidationResult>{};
+    final checks = <Future<void>>[];
+    for (final entry in controller._validity.entries) {
+      final key = entry.key;
+      void collect(ValidationResult? error) {
+        if (error != null) errors[key] = error.attach(key);
+      }
 
-  FutureOr<SubmissionResult> _chainedSubmitForm(
-      Map<FormKey, Object?> values,
-      Map<FormKey, ValidationResult> errors,
-      Iterator<MapEntry<FormKey, _ValidatorResultStash>> iterator) {
-    if (!iterator.moveNext()) {
+      final result = entry.value.result;
+      if (result is Future<ValidationResult?>) {
+        checks.add(result.then(collect));
+      } else {
+        collect(result);
+      }
+    }
+    SubmissionResult finish() {
+      if (!mounted ||
+          formState == null ||
+          !formState.mounted ||
+          !identical(formState._controller, controller) ||
+          controller._revision != revision) {
+        return SubmissionResult(values, errors, cancelled: true);
+      }
+      if (errors.isEmpty) {
+        formState.widget.onSubmit?.call(this, values);
+      }
       return SubmissionResult(values, errors);
     }
-    var entry = iterator.current;
-    var value = entry.value.result;
-    if (value is Future<ValidationResult?>) {
-      return value.then((value) {
-        if (value != null) {
-          errors[entry.key] = value;
-        }
-        return _chainedSubmitForm(values, errors, iterator);
-      });
-    }
-    if (value != null) {
-      errors[entry.key] = value;
-    }
-    return _chainedSubmitForm(values, errors, iterator);
+
+    if (checks.isEmpty) return finish();
+    final submission = Future.wait(checks).then((_) => finish()).whenComplete(
+      () {
+        if (controller._revision == revision) controller._pending = null;
+      },
+    );
+    controller._pending = submission;
+    return submission;
   }
 }
 
@@ -2748,7 +2810,7 @@ mixin FormValueSupplier<T, X extends StatefulWidget> on State<X> {
         if (_futureCounter == currentCounter) {
           if (value is ReplaceResult<T>) {
             WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-              if (context.mounted) {
+              if (mounted && _futureCounter == currentCounter) {
                 didReplaceFormValue(value.value);
               }
             });
@@ -2757,7 +2819,7 @@ mixin FormValueSupplier<T, X extends StatefulWidget> on State<X> {
       });
     } else if (validationResult is ReplaceResult<T>) {
       WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        if (context.mounted) {
+        if (mounted && _futureCounter == currentCounter) {
           didReplaceFormValue(validationResult.value);
         }
       });
@@ -2776,8 +2838,11 @@ class SubmissionResult {
   /// Map of validation errors keyed by their FormKey.
   final Map<FormKey, ValidationResult> errors;
 
+  /// The form or its values changed while validation was pending.
+  final bool cancelled;
+
   /// Creates a submission result.
-  const SubmissionResult(this.values, this.errors);
+  const SubmissionResult(this.values, this.errors, {this.cancelled = false});
 
   @override
   String toString() {
@@ -2787,13 +2852,14 @@ class SubmissionResult {
   @override
   bool operator ==(Object other) {
     return other is SubmissionResult &&
+        other.cancelled == cancelled &&
         mapEquals(other.values, values) &&
         mapEquals(other.errors, errors);
   }
 
   @override
   int get hashCode => Object.hash(
-      Object.hashAll(values.entries), Object.hashAll(errors.entries));
+      cancelled, Object.hashAll(values.entries), Object.hashAll(errors.entries));
 }
 
 /// A standard form field widget with label, validation, and error display.

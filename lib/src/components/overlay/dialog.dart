@@ -2,8 +2,11 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 /// Defines the root dialog navigator for an application embedded in another app.
 class DialogNavigatorScope extends InheritedWidget {
+  /// Routes descendant dialogs through [navigatorKey].
   const DialogNavigatorScope({super.key, required this.navigatorKey, required super.child});
+  /// Navigator owned by the embedding application.
   final GlobalKey<NavigatorState> navigatorKey;
+  /// Returns the closest mounted dialog navigator, if any.
   static NavigatorState? maybeOf(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<DialogNavigatorScope>()?.navigatorKey.currentState;
   @override

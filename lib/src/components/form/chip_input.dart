@@ -694,7 +694,12 @@ class ChipInputState<T> extends State<ChipInput<T>>
     super.didUpdateWidget(oldWidget);
     if (widget.controller != oldWidget.controller) {
       _controller.removeListener(_onTextChanged);
-      _controller = widget.controller ?? ChipEditingController<T>();
+      final previous = _controller;
+      _controller = widget.controller ?? ChipEditingController<T>(
+        initialChips: previous.chips,
+        text: previous.plainText,
+      );
+      if (oldWidget.controller == null) previous.dispose();
       _controller.addListener(_onTextChanged);
       formValue = _controller.chips;
     }
@@ -703,6 +708,7 @@ class ChipInputState<T> extends State<ChipInput<T>>
   @override
   void dispose() {
     _controller.removeListener(_onTextChanged);
+    if (widget.controller == null) _controller.dispose();
     super.dispose();
   }
 

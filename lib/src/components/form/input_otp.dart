@@ -374,6 +374,18 @@ class _OTPCharacterInputState extends State<_OTPCharacterInput> {
     _controller.addListener(_onControllerChanged);
   }
 
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(_OTPCharacterInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _value = widget.data.value;
+  }
+
   void _onControllerChanged() {
     String text = _controller.text;
     if (text.isNotEmpty) {
@@ -385,17 +397,11 @@ class _OTPCharacterInputState extends State<_OTPCharacterInput> {
         if (currentIndex + 1 < inputs.length) {
           var nextInput = inputs[currentIndex + 1];
           nextInput.key.currentState?._controller.text = text.substring(1);
-          if (text.length == 2) {
-            WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-              nextInput.key.currentState?._controller.text = text.substring(1);
-            });
-          } else {
-            nextInput.key.currentState?._controller.text = text.substring(1);
-          }
         }
       }
       if (widget.predicate != null && !widget.predicate!(codepoint)) {
         _value = null;
+        widget.data.changeValue(null);
         _controller.clear();
         setState(() {});
         return;
@@ -734,11 +740,9 @@ class _InputOTPChild {
     required this.relativeIndex,
   }) : key = GlobalKey<_OTPCharacterInputState>();
 
-  _InputOTPChild.withNewChild(_InputOTPChild old, InputOTPChild newChild)
+  _InputOTPChild.withNewChild(_InputOTPChild old, InputOTPChild newChild, this.groupIndex, this.relativeIndex)
       : focusNode = old.focusNode,
         value = old.value,
-        groupIndex = old.groupIndex,
-        relativeIndex = old.relativeIndex,
         child = newChild,
         groupLength = old.groupLength,
         key = old.key;
@@ -881,18 +885,20 @@ class _InputOTPState extends State<InputOTP>
     for (final child in widget.children) {
       if (child.hasValue) {
         int? value = getInitialValue(index);
-        _children.add(_InputOTPChild(
-          focusNode: FocusNode(),
-          child: child,
-          value: value,
-          groupIndex: groupIndex,
-          relativeIndex: relativeIndex,
-        ));
+        _children.add(
+          _InputOTPChild(
+            focusNode: FocusNode(),
+            child: child,
+            value: value,
+            groupIndex: groupIndex,
+            relativeIndex: relativeIndex,
+          ),
+        );
         index++;
         relativeIndex++;
       } else {
         // update previous group length
-        for (int i = 0; i < index; i++) {
+        for (int i = index - relativeIndex; i < index; i++) {
           _children[i].groupLength = relativeIndex;
         }
         groupIndex++;
@@ -926,15 +932,22 @@ class _InputOTPState extends State<InputOTP>
             _children[index] = _InputOTPChild.withNewChild(
               _children[index],
               child,
+              groupIndex,
+              relativeIndex,
             );
+            if (!listEquals(oldWidget.initialValue, widget.initialValue)) {
+              _children[index].value = getInitialValue(index);
+            }
           } else {
-            _children.add(_InputOTPChild(
-              focusNode: FocusNode(),
-              child: child,
-              value: getInitialValue(index),
-              groupIndex: groupIndex,
-              relativeIndex: relativeIndex,
-            ));
+            _children.add(
+              _InputOTPChild(
+                focusNode: FocusNode(),
+                child: child,
+                value: getInitialValue(index),
+                groupIndex: groupIndex,
+                relativeIndex: relativeIndex,
+              ),
+            );
           }
           index++;
           relativeIndex++;
@@ -950,8 +963,19 @@ class _InputOTPState extends State<InputOTP>
       for (int i = index - relativeIndex; i < index; i++) {
         _children[i].groupLength = relativeIndex;
       }
+      while (_children.length > index) {
+        _children.removeLast().focusNode.dispose();
+      }
       formValue = value;
     }
+  }
+
+  @override
+  void dispose() {
+    for (final item in _children) {
+      item.focusNode.dispose();
+    }
+    super.dispose();
   }
 
   @override

@@ -57,7 +57,7 @@ void main() {
       expect(_radioBorderColor(tester), Theme.of(context).colorScheme.primary);
     });
 
-    testWidgets('RadioItem delays mobile selection until feedback finishes',
+    testWidgets('RadioItem selects immediately on mobile',
         (tester) async {
       String? selected;
       await tester.pumpWidget(
@@ -78,10 +78,10 @@ void main() {
 
       await tester.tap(find.text('Option A'));
 
-      expect(selected, isNull);
+      expect(selected, 'a');
 
       await tester.pump(kDefaultDuration - const Duration(milliseconds: 1));
-      expect(selected, isNull);
+      expect(selected, 'a');
 
       await tester.pump(const Duration(milliseconds: 1));
       expect(selected, 'a');
@@ -116,7 +116,7 @@ void main() {
           _radioCard(tester).fillColor, Theme.of(context).colorScheme.accent);
     });
 
-    testWidgets('RadioCard delays mobile selection until feedback finishes',
+    testWidgets('RadioCard selects immediately on mobile',
         (tester) async {
       String? selected;
       await tester.pumpWidget(
@@ -137,10 +137,10 @@ void main() {
 
       await tester.tap(find.text('Option A'));
 
-      expect(selected, isNull);
+      expect(selected, 'a');
 
       await tester.pump(kDefaultDuration - const Duration(milliseconds: 1));
-      expect(selected, isNull);
+      expect(selected, 'a');
 
       await tester.pump(const Duration(milliseconds: 1));
       expect(selected, 'a');

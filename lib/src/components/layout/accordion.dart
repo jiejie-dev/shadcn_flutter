@@ -97,6 +97,12 @@ class AccordionState extends State<Accordion> {
   final ValueNotifier<_AccordionItemState?> _expanded = ValueNotifier(null);
 
   @override
+  void dispose() {
+    _expanded.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
@@ -435,6 +441,7 @@ class _AccordionItemState extends State<AccordionItem>
 
     if (_theme != theme) {
       _theme = theme;
+      _easeInAnimation.dispose();
       _updateAnimations();
     }
 
@@ -448,6 +455,8 @@ class _AccordionItemState extends State<AccordionItem>
 
   @override
   void dispose() {
+    _easeInAnimation.dispose();
+    _expanded.dispose();
     _controller.dispose();
     accordion?._expanded.removeListener(_onExpandedChanged);
     super.dispose();
@@ -627,65 +636,68 @@ class _AccordionTriggerState extends State<AccordionTrigger> {
     final accTheme =
         widget.theme ?? ComponentTheme.maybeOf<AccordionTheme>(context);
     final scaling = theme.scaling;
-    return GestureDetector(
-      onTap: () {
-        _item?._dispatchToggle();
-      },
-      child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.basic,
-        onShowFocusHighlight: (value) {
-          setState(() {
-            _focusing = value;
-          });
+    return Semantics(
+      button: true,
+      expanded: _item?._expanded.value ?? false,
+      child: GestureDetector(
+        onTap: () {
+          _item?._dispatchToggle();
         },
-        actions: {
-          ActivateIntent: CallbackAction(
-            onInvoke: (Intent intent) {
-              _item?._dispatchToggle();
-              return true;
-            },
-          ),
-        },
-        shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-        },
-        onShowHoverHighlight: (value) {
-          setState(() {
-            _hovering = value;
-          });
-        },
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: _focusing
-                  ? theme.colorScheme.ring
-                  : theme.colorScheme.ring.withValues(alpha: 0),
-              width: 1,
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.basic,
+          onShowFocusHighlight: (value) {
+            setState(() {
+              _focusing = value;
+            });
+          },
+          actions: {
+            ActivateIntent: CallbackAction(
+              onInvoke: (Intent intent) {
+                _item?._dispatchToggle();
+                return true;
+              },
             ),
-            borderRadius: BorderRadius.circular(theme.radiusXs),
-          ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              vertical: accTheme?.padding ?? 16 * scaling,
+          },
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+          },
+          onShowHoverHighlight: (value) {
+            setState(() {
+              _hovering = value;
+            });
+          },
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: _focusing
+                    ? theme.colorScheme.ring
+                    : theme.colorScheme.ring.withValues(alpha: 0),
+                width: 1,
+              ),
+              borderRadius: BorderRadius.circular(theme.radiusXs),
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: DefaultTextStyle.merge(
-                      style: TextStyle(
-                        decoration: _hovering
-                            ? TextDecoration.underline
-                            : TextDecoration.none,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                vertical: accTheme?.padding ?? 16 * scaling,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: DefaultTextStyle.merge(
+                        style: TextStyle(
+                          decoration: _hovering
+                              ? TextDecoration.underline
+                              : TextDecoration.none,
+                        ),
+                        child: widget.child,
                       ),
-                      child: widget.child,
                     ),
                   ),
-                ),
-                SizedBox(width: accTheme?.iconGap ?? 18 * scaling),
-                TweenAnimationBuilder(
+                  SizedBox(width: accTheme?.iconGap ?? 18 * scaling),
+                  TweenAnimationBuilder(
                     tween: _expanded
                         ? Tween(begin: 1.0, end: 0)
                         : Tween(begin: 0, end: 1.0),
@@ -695,18 +707,21 @@ class _AccordionTriggerState extends State<AccordionTrigger> {
                         angle: value * pi,
                         child: IconTheme(
                           data: IconThemeData(
-                            color: accTheme?.arrowIconColor ??
+                            color:
+                                accTheme?.arrowIconColor ??
                                 theme.colorScheme.mutedForeground,
                           ),
-                          child: Icon(accTheme?.arrowIcon ??
-                                  Icons.keyboard_arrow_up)
-                              .iconMedium(),
+                          child: Icon(
+                            accTheme?.arrowIcon ?? Icons.keyboard_arrow_up,
+                          ).iconMedium(),
                         ),
                       );
-                    }),
-              ],
-            ),
-          ).medium().small(),
+                    },
+                  ),
+                ],
+              ),
+            ).medium().small(),
+          ),
         ),
       ),
     );

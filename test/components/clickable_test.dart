@@ -33,15 +33,15 @@ void main() {
       expect(tapped, isTrue);
     });
 
-    testWidgets('delays mobile tap action until press feedback finishes',
+    testWidgets('runs mobile tap immediately without replay after feedback',
         (tester) async {
-      bool tapped = false;
+      int taps = 0;
       await tester.pumpWidget(
         ShadcnApp(
           theme: const ThemeData(platform: TargetPlatform.iOS),
           home: Scaffold(
             child: Clickable(
-              onPressed: () => tapped = true,
+              onPressed: () => taps++,
               child: const Text('Click Me'),
             ),
           ),
@@ -50,13 +50,32 @@ void main() {
 
       await tester.tap(find.text('Click Me'));
 
-      expect(tapped, isFalse);
+      expect(taps, 1);
+      await tester.pump(kDefaultDuration);
+      expect(taps, 1);
+    });
 
-      await tester.pump(kDefaultDuration - const Duration(milliseconds: 1));
-      expect(tapped, isFalse);
-
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(tapped, isTrue);
+    testWidgets('disabled ignores primary, secondary and long press callbacks',
+        (tester) async {
+      int calls = 0;
+      await tester.pumpWidget(
+        SimpleApp(
+          child: Clickable(
+            enabled: false,
+            onPressed: () => calls++,
+            onTapDown: (_) => calls++,
+            onTapUp: (_) => calls++,
+            onSecondaryTapDown: (_) => calls++,
+            onLongPressStart: (_) => calls++,
+            child: const Text('Disabled'),
+          ),
+        ),
+      );
+      final target = find.text('Disabled');
+      await tester.tap(target);
+      await tester.tap(target, buttons: 2);
+      await tester.longPress(target);
+      expect(calls, 0);
     });
 
     testWidgets('handles double tap', (tester) async {
