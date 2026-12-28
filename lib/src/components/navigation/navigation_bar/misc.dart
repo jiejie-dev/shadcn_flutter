@@ -35,7 +35,10 @@ class NavigationGap extends StatelessWidget {
   ///
   /// Returns a [Gap] widget with the specified gap size.
   Widget buildBox(BuildContext context) {
-    return Gap(gap);
+    final data = Data.maybeOf<NavigationControlData>(context);
+    return data?.direction == Axis.horizontal
+        ? SizedBox(width: gap)
+        : SizedBox(height: gap);
   }
 
   /// Builds the gap widget for sliver-based navigation containers.
@@ -184,11 +187,11 @@ class NavigationLabeled extends StatelessWidget {
             ? keepMainAxisSize
             : keepCrossAxisSize),
         child: Padding(
-          padding: EdgeInsets.only(
+          padding: EdgeInsetsDirectional.only(
             top: position == NavigationLabelPosition.bottom ? spacing : 0,
             bottom: position == NavigationLabelPosition.top ? spacing : 0,
-            left: position == NavigationLabelPosition.end ? spacing : 0,
-            right: position == NavigationLabelPosition.start ? spacing : 0,
+            start: position == NavigationLabelPosition.end ? spacing : 0,
+            end: position == NavigationLabelPosition.start ? spacing : 0,
           ),
           child: Align(
               alignment: switch (position) {

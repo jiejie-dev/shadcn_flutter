@@ -111,7 +111,11 @@ class RadioTheme extends ComponentThemeData {
 ///   activeColor: Colors.blue,
 /// );
 /// ```
-class Radio extends StatelessWidget {
+class Radio extends StatelessWidget implements Styleable<RadioTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final RadioTheme? theme;
+
   /// Whether this radio button is selected.
   ///
   /// When true, displays the inner selection indicator.
@@ -171,6 +175,7 @@ class Radio extends StatelessWidget {
   /// );
   /// ```
   const Radio({
+    this.theme,
     super.key,
     required this.value,
     this.focusing = false,
@@ -183,7 +188,7 @@ class Radio extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<RadioTheme>(context);
+    final compTheme = this.theme ?? ComponentTheme.maybeOf<RadioTheme>(context);
     final size = styleValue<double>(
         widgetValue: this.size,
         themeValue: compTheme?.size,
@@ -441,7 +446,11 @@ class _RadioItemState<T> extends State<RadioItem<T>> {
 /// A card-style radio button with custom content.
 ///
 /// Provides a larger, card-like selection area within a [RadioGroup].
-class RadioCard<T> extends StatefulWidget {
+class RadioCard<T> extends StatefulWidget implements Styleable<RadioCardTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final RadioCardTheme? theme;
+
   /// The child widget displayed in the card.
   final Widget child;
 
@@ -461,6 +470,7 @@ class RadioCard<T> extends StatefulWidget {
 
   /// Creates a radio card.
   const RadioCard({
+    this.theme,
     super.key,
     required this.child,
     required this.value,
@@ -617,7 +627,8 @@ class _RadioCardState<T> extends State<RadioCard<T>> {
     final densityGap = theme.density.baseGap * theme.scaling;
     final densityContainerPadding =
         theme.density.baseContainerPadding * theme.scaling;
-    final componentTheme = ComponentTheme.maybeOf<RadioCardTheme>(context);
+    final componentTheme =
+        widget.theme ?? ComponentTheme.maybeOf<RadioCardTheme>(context);
     final groupData = Data.maybeOf<RadioGroupData<T>>(context);
     final group = Data.maybeOf<RadioGroupState<T>>(context);
     assert(groupData != null,

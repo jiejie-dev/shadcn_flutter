@@ -542,7 +542,11 @@ class DecreaseSliderValue extends Intent {
 ///   },
 /// )
 /// ```
-class Slider extends StatefulWidget {
+class Slider extends StatefulWidget implements Styleable<SliderTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final SliderTheme? theme;
+
   /// The current value of the slider.
   ///
   /// Can be either a single value or a range. The slider's visual state
@@ -629,6 +633,7 @@ class Slider extends StatefulWidget {
   /// )
   /// ```
   const Slider({
+    this.theme,
     super.key,
     required this.value,
     this.onChanged,
@@ -1130,7 +1135,8 @@ class _SliderState extends State<Slider>
       BuildContext context, BoxConstraints constraints, ThemeData theme) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<SliderTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<SliderTheme>(context);
     var value = widget.value;
     var start = value.start;
     var end = value.end;
@@ -1188,7 +1194,8 @@ class _SliderState extends State<Slider>
       BuildContext context, BoxConstraints constraints, ThemeData theme) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<SliderTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<SliderTheme>(context);
     return Positioned(
       left: 0,
       right: 0,
@@ -1220,7 +1227,8 @@ class _SliderState extends State<Slider>
       VoidCallback onDecrease) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<SliderTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<SliderTheme>(context);
     if (widget.divisions != null) {
       value = (value * widget.divisions!).round() / widget.divisions!;
     }

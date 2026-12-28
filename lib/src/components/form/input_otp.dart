@@ -517,6 +517,7 @@ class _OTPCharacterInputState extends State<_OTPCharacterInput> {
                     color: theme.colorScheme.input.scaleAlpha(0.3),
                     border: Border.all(
                       color: theme.colorScheme.border,
+                      strokeAlign: BorderSide.strokeAlignCenter,
                     ),
                     borderRadius: getBorderRadiusByRelativeIndex(
                       theme,
@@ -561,6 +562,34 @@ class _OTPCharacterInputState extends State<_OTPCharacterInput> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _FocusToFront extends StatefulWidget {
+  final Widget child;
+
+  const _FocusToFront({required this.child});
+
+  @override
+  State<_FocusToFront> createState() => _FocusToFrontState();
+}
+
+class _FocusToFrontState extends State<_FocusToFront> {
+  bool _hasFocus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      paintOrder: _hasFocus ? 1 : null,
+      child: Focus(
+        onFocusChange: (hasFocus) {
+          setState(() {
+            _hasFocus = hasFocus;
+          });
+        },
+        child: widget.child,
       ),
     );
   }
@@ -784,7 +813,11 @@ extension OTPCodepointListExtension on OTPCodepointList {
 ///   onSubmitted: (code) => _verifyOTP(code),
 /// );
 /// ```
-class InputOTP extends StatefulWidget {
+class InputOTP extends StatefulWidget implements Styleable<InputOTPTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final InputOTPTheme? theme;
+
   /// The list of children defining input fields, separators, and spaces.
   final List<InputOTPChild> children;
 
@@ -805,6 +838,7 @@ class InputOTP extends StatefulWidget {
   /// - [onChanged] (`ValueChanged<OTPCodepointList>?`, optional): Value change callback.
   /// - [onSubmitted] (`ValueChanged<OTPCodepointList>?`, optional): Submit callback.
   const InputOTP({
+    this.theme,
     super.key,
     required this.children,
     this.initialValue,
@@ -961,14 +995,13 @@ class _InputOTPState extends State<InputOTP>
             )));
       }
     }
-    final compTheme = ComponentTheme.maybeOf<InputOTPTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<InputOTPTheme>(context);
     return SizedBox(
       height: compTheme?.height ?? theme.scaling * 36,
       child: IntrinsicWidth(
         child: Row(
-          children: [
-            for (final child in children) Expanded(child: child),
-          ],
+          children: [for (final child in children) _FocusToFront(child: child)],
         ),
       ),
     );

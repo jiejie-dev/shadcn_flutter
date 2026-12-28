@@ -73,7 +73,12 @@ class TooltipTheme extends ComponentThemeData {
 /// Provides consistent visual styling for tooltip popups with customizable
 /// background, opacity, blur, padding, and border radius. Integrates with
 /// the tooltip theme system while allowing per-instance overrides.
-class TooltipContainer extends StatelessWidget {
+class TooltipContainer extends StatelessWidget
+    implements Styleable<TooltipTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final TooltipTheme? theme;
+
   /// The tooltip content widget.
   final Widget child;
 
@@ -115,6 +120,7 @@ class TooltipContainer extends StatelessWidget {
   /// )
   /// ```
   const TooltipContainer({
+    this.theme,
     super.key,
     this.surfaceOpacity,
     this.surfaceBlur,
@@ -137,7 +143,8 @@ class TooltipContainer extends StatelessWidget {
     final scaling = theme.scaling;
     final densityGap = theme.density.baseGap * scaling;
     final densityContentPadding = theme.density.baseContentPadding * scaling;
-    final compTheme = ComponentTheme.maybeOf<TooltipTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<TooltipTheme>(context);
     Color backgroundColor = styleValue(
         widgetValue: this.backgroundColor,
         themeValue: compTheme?.backgroundColor,
@@ -276,6 +283,13 @@ class Tooltip extends StatefulWidget {
 
 class _TooltipState extends State<Tooltip> {
   final PopoverController _controller = PopoverController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Hover(
@@ -283,6 +297,7 @@ class _TooltipState extends State<Tooltip> {
       minDuration: widget.minDuration,
       showDuration: widget.showDuration,
       onHover: (hovered) {
+        if (!mounted) return;
         if (hovered) {
           _controller.show(
             context: context,

@@ -149,7 +149,11 @@ class HoverCardTheme extends ComponentThemeData {
 ///   child: Icon(Icons.help_outline),
 /// )
 /// ```
-class HoverCard extends StatefulWidget {
+class HoverCard extends StatefulWidget implements Styleable<HoverCardTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final HoverCardTheme? theme;
+
   /// The child widget that triggers the hover card.
   final Widget child;
 
@@ -205,6 +209,7 @@ class HoverCard extends StatefulWidget {
   /// )
   /// ```
   const HoverCard({
+    this.theme,
     super.key,
     required this.child,
     required this.hoverBuilder,
@@ -251,7 +256,8 @@ class _HoverCardState extends State<HoverCard> {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<HoverCardTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<HoverCardTheme>(context);
     final debounce = styleValue(
         widgetValue: widget.debounce,
         themeValue: compTheme?.debounce,

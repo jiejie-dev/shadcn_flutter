@@ -84,7 +84,12 @@ class IconContainerTheme extends ComponentThemeData {
 ///   borderRadius: BorderRadius.circular(8),
 /// )
 /// ```
-class IconContainer extends StatelessWidget {
+class IconContainer extends StatelessWidget
+    implements Styleable<IconContainerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final IconContainerTheme? theme;
+
   /// The icon widget to display.
   final Widget icon;
   /// Padding inside the container.
@@ -104,6 +109,7 @@ class IconContainer extends StatelessWidget {
   /// - [backgroundColor] (`Color?`, optional): Container background color.
   /// - [iconColor] (`Color?`, optional): Icon color.
   const IconContainer({
+    this.theme,
     super.key,
     required this.icon,
     this.padding,
@@ -115,7 +121,8 @@ class IconContainer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<IconContainerTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<IconContainerTheme>(context);
     return Container(
       padding: styleValue(
           defaultValue: EdgeInsetsDensity.all(padXs)

@@ -324,7 +324,10 @@ class MenuGap extends StatelessWidget implements MenuItem {
 
   @override
   Widget build(BuildContext context) {
-    return Gap(size);
+    final group = Data.maybeOf<MenuGroupData>(context);
+    return group?.direction == Axis.horizontal
+        ? SizedBox(width: size)
+        : SizedBox(height: size);
   }
 
   @override
@@ -348,7 +351,12 @@ class MenuGap extends StatelessWidget implements MenuItem {
 ///   child: Text('Cut'),
 /// )
 /// ```
-class MenuButton extends StatefulWidget implements MenuItem {
+class MenuButton extends StatefulWidget
+    implements MenuItem, Styleable<MenuTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final MenuTheme? theme;
+
   /// Content widget displayed in the button.
   final Widget child;
 
@@ -389,6 +397,7 @@ class MenuButton extends StatefulWidget implements MenuItem {
   /// - [autoClose] (bool): Auto-close behavior, defaults to true
   /// - [popoverController] (PopoverController?): Optional popover controller
   const MenuButton({
+    this.theme,
     super.key,
     required this.child,
     this.subMenu,
@@ -596,7 +605,8 @@ class _MenuButtonState extends State<MenuButton> {
     assert(menuGroupData != null, 'MenuButton must be a child of MenuGroup');
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<MenuTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<MenuTheme>(context);
     final isSheetOverlay = SheetOverlayHandler.isSheetOverlay(context);
     final isDialogOverlay = DialogOverlayHandler.isDialogOverlay(context);
     final isIndependentOverlay = isSheetOverlay || isDialogOverlay;
@@ -972,7 +982,11 @@ class MenuData {
 ///   ],
 /// )
 /// ```
-class MenuGroup extends StatefulWidget {
+class MenuGroup extends StatefulWidget implements Styleable<MenuTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final MenuTheme? theme;
+
   /// List of menu item widgets.
   final List<MenuItem> children;
 
@@ -1021,6 +1035,7 @@ class MenuGroup extends StatefulWidget {
   /// - [autofocus] (bool): Auto-focus behavior, defaults to true
   /// - [focusNode] (FocusNode?): Focus node
   const MenuGroup({
+    this.theme,
     super.key,
     required this.children,
     required this.builder,
@@ -1104,7 +1119,8 @@ class _MenuGroupState extends State<MenuGroup> {
   Widget build(BuildContext context) {
     final parentGroupData = Data.maybeOf<MenuGroupData>(context);
     final menubarData = Data.maybeOf<MenubarState>(context);
-    final compTheme = ComponentTheme.maybeOf<MenuTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<MenuTheme>(context);
     final itemPadding =
         widget.itemPadding ?? compTheme?.itemPadding ?? EdgeInsets.zero;
     final subMenuOffset = widget.subMenuOffset ?? compTheme?.subMenuOffset;

@@ -80,7 +80,12 @@ class FocusOutlineTheme extends ComponentThemeData {
 ///   ),
 /// )
 /// ```
-class FocusOutline extends StatelessWidget {
+class FocusOutline extends StatelessWidget
+    implements Styleable<FocusOutlineTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final FocusOutlineTheme? theme;
+
   /// The child widget to wrap with the focus outline.
   final Widget child;
 
@@ -119,6 +124,7 @@ class FocusOutline extends StatelessWidget {
   /// - [border] (`Border?`, optional): Border style.
   /// - [shape] (`BoxShape?`, optional): Outline shape.
   const FocusOutline({
+    this.theme,
     super.key,
     required this.child,
     required this.focused,
@@ -146,7 +152,8 @@ class FocusOutline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<FocusOutlineTheme>(context);
+    final compTheme =
+        theme ?? ComponentTheme.maybeOf<FocusOutlineTheme>(context);
     final double align = styleValue(
       defaultValue: 3.0,
       themeValue: compTheme?.align,

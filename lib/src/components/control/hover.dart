@@ -107,7 +107,11 @@ class HoverTheme extends ComponentThemeData {
 ///   ),
 /// )
 /// ```
-class HoverActivity extends StatefulWidget {
+class HoverActivity extends StatefulWidget implements Styleable<HoverTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final HoverTheme? theme;
+
   /// The widget to track for hover events.
   final Widget child;
 
@@ -132,6 +136,7 @@ class HoverActivity extends StatefulWidget {
 
   /// Creates a [HoverActivity] widget.
   const HoverActivity({
+    this.theme,
     super.key,
     required this.child,
     this.onHover,
@@ -177,7 +182,8 @@ class _HoverActivityState extends State<HoverActivity>
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<HoverTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<HoverTheme>(context);
     final debounceDuration = styleValue(
         widgetValue: widget.debounceDuration,
         themeValue: compTheme?.debounceDuration,
@@ -228,7 +234,11 @@ class _HoverActivityState extends State<HoverActivity>
 ///   ),
 /// )
 /// ```
-class Hover extends StatefulWidget {
+class Hover extends StatefulWidget implements Styleable<HoverTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final HoverTheme? theme;
+
   /// The widget to track for hover events.
   final Widget child;
 
@@ -256,6 +266,7 @@ class Hover extends StatefulWidget {
 
   /// Creates a [Hover] widget with timing configuration.
   const Hover({
+    this.theme,
     super.key,
     required this.child,
     required this.onHover,
@@ -325,7 +336,8 @@ class _HoverState extends State<Hover> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final platform = Theme.of(context).platform;
-    final compTheme = ComponentTheme.maybeOf<HoverTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<HoverTheme>(context);
     _waitDur = styleValue(
         widgetValue: widget.waitDuration,
         themeValue: compTheme?.waitDuration,

@@ -188,7 +188,11 @@ typedef TabPaneItemBuilder<T> =
 ///   ),
 /// )
 /// ```
-class TabPane<T> extends StatefulWidget {
+class TabPane<T> extends StatefulWidget implements Styleable<TabPaneTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final TabPaneTheme? theme;
+
   /// List of tab data items to display in the tab pane.
   ///
   /// Type: `List<TabPaneData<T>>`. Each item contains the data for one tab
@@ -308,6 +312,7 @@ class TabPane<T> extends StatefulWidget {
   /// )
   /// ```
   const TabPane({
+    this.theme,
     super.key,
     // required this.children,
     required this.items,
@@ -359,7 +364,8 @@ class TabPaneState<T> extends State<TabPane<T>> {
     final theme = Theme.of(context);
     final densityContentPadding =
         theme.density.baseContentPadding * theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<TabPaneTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<TabPaneTheme>(context);
     final isFocused = data.index == data.selected;
     final backgroundColor =
         widget.backgroundColor ??
@@ -444,7 +450,8 @@ class TabPaneState<T> extends State<TabPane<T>> {
     final densityGap = theme.density.baseGap * theme.scaling;
     final densityContainerPadding =
         theme.density.baseContainerPadding * theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<TabPaneTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<TabPaneTheme>(context);
     final BorderRadiusGeometry borderRadius =
         widget.borderRadius ?? compTheme?.borderRadius ?? theme.borderRadiusLg;
     final BorderRadius resolvedBorderRadius = borderRadius.optionallyResolve(

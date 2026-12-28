@@ -4,32 +4,56 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 /// Theme configuration for calendar widgets.
 ///
 /// Provides styling options for calendar components, including arrow icon colors
-/// for navigation buttons and other visual elements.
+/// for navigation buttons, the first day of the week and other visual elements.
 class CalendarTheme extends ComponentThemeData {
   /// Color of navigation arrow icons.
   final Color? arrowIconColor;
+
+  /// The day the week starts on, from [DateTime.monday] to [DateTime.sunday].
+  ///
+  /// Decides which weekday is the first column of the date grid and its
+  /// header. Defaults to [DateTime.sunday] when null.
+  final int? firstDayOfWeek;
 
   /// Creates a [CalendarTheme].
   ///
   /// Parameters:
   /// - [arrowIconColor] (`Color?`, optional): Color for navigation arrow icons.
-  const CalendarTheme({this.arrowIconColor});
+  /// - [firstDayOfWeek] (`int?`, optional): The day the week starts on, from
+  ///   [DateTime.monday] to [DateTime.sunday].
+  const CalendarTheme({this.arrowIconColor, this.firstDayOfWeek})
+    : assert(
+        firstDayOfWeek == null ||
+            (firstDayOfWeek >= DateTime.monday &&
+                firstDayOfWeek <= DateTime.sunday),
+        'firstDayOfWeek must be between DateTime.monday and DateTime.sunday',
+      );
 
   /// Creates a copy of this theme with the given fields replaced.
-  CalendarTheme copyWith({ValueGetter<Color?>? arrowIconColor}) {
+  CalendarTheme copyWith({
+    ValueGetter<Color?>? arrowIconColor,
+    ValueGetter<int?>? firstDayOfWeek,
+  }) {
     return CalendarTheme(
-        arrowIconColor:
-            arrowIconColor == null ? this.arrowIconColor : arrowIconColor());
+      arrowIconColor: arrowIconColor == null
+          ? this.arrowIconColor
+          : arrowIconColor(),
+      firstDayOfWeek: firstDayOfWeek == null
+          ? this.firstDayOfWeek
+          : firstDayOfWeek(),
+    );
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    return other is CalendarTheme && other.arrowIconColor == arrowIconColor;
+    return other is CalendarTheme &&
+        other.arrowIconColor == arrowIconColor &&
+        other.firstDayOfWeek == firstDayOfWeek;
   }
 
   @override
-  int get hashCode => arrowIconColor.hashCode;
+  int get hashCode => Object.hash(arrowIconColor, firstDayOfWeek);
 }
 
 /// Defines the different view types available in calendar components.
@@ -103,7 +127,8 @@ enum CalendarSelectionMode {
 ///   onChanged: (value) => print('Selected: $value'),
 /// )
 /// ```
-class DatePickerDialog extends StatefulWidget {
+class DatePickerDialog extends StatefulWidget
+    implements Styleable<CalendarTheme> {
   /// The initial view type to display (date, month, or year grid).
   final CalendarViewType initialViewType;
 
@@ -124,6 +149,10 @@ class DatePickerDialog extends StatefulWidget {
 
   /// Builder function to determine the state of each date.
   final DateStateBuilder? stateBuilder;
+
+  /// {@macro shadcn_flutter.Styleable.theme}
+  @override
+  final CalendarTheme? theme;
 
   /// Creates a [DatePickerDialog] with comprehensive date selection options.
   ///
@@ -159,6 +188,7 @@ class DatePickerDialog extends StatefulWidget {
     this.initialValue,
     this.onChanged,
     this.stateBuilder,
+    this.theme,
   });
 
   @override
@@ -213,13 +243,31 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
     return localizations.datePickerSelectYear;
   }
 
+  /// Builds a directional arrow icon that mirrors horizontally in RTL
+  /// layouts, so navigation arrows keep pointing towards the "previous" and
+  /// "next" reading directions instead of always pointing left/right.
+  Widget _buildDirectionalArrow(
+    BuildContext context,
+    IconData icon,
+    Color? color,
+  ) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    return Transform.flip(
+      flipX: isRtl,
+      child: Icon(icon, color: color),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ShadcnLocalizations localizations = ShadcnLocalizations.of(context);
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<CalendarTheme>(context);
-    final arrowColor =
-        styleValue(themeValue: compTheme?.arrowIconColor, defaultValue: null);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<CalendarTheme>(context);
+    final arrowColor = styleValue(
+      themeValue: compTheme?.arrowIconColor,
+      defaultValue: null,
+    );
     final viewMode = widget.viewMode ?? widget.selectionMode;
     if (widget.selectionMode == CalendarSelectionMode.range) {
       return IntrinsicWidth(
@@ -252,8 +300,11 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
                             }
                           });
                         },
-                        child: Icon(LucideIcons.arrowLeft, color: arrowColor)
-                            .iconXSmall(),
+                        child: _buildDirectionalArrow(
+                          context,
+                          LucideIcons.arrowLeft,
+                          arrowColor,
+                        ).iconXSmall(),
                       ),
                       SizedBox(
                         width: theme.scaling * 16,
@@ -278,13 +329,10 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
                                 break;
                             }
                           },
-                          child: Text(getHeaderText(
-                                  localizations, _view, _viewType))
-                              .foreground()
-                              .small()
-                              .medium()
-                              .center(),
-                        ).sized(height: theme.scaling * 32),
+                          child: Text(
+                            getHeaderText(localizations, _view, _viewType),
+                          ).foreground().small().medium().center(),
+                        ).constrained(minHeight: theme.scaling * 32),
                       ),
                       if (_viewType == CalendarViewType.date &&
                           viewMode == CalendarSelectionMode.range)
@@ -313,15 +361,18 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
                               }
                             });
                           },
-                          child: Icon(LucideIcons.arrowRight, color: arrowColor)
-                              .iconXSmall(),
+                          child: _buildDirectionalArrow(
+                            context,
+                            LucideIcons.arrowRight,
+                            arrowColor,
+                          ).iconXSmall(),
                         ),
                     ],
                   ),
                 ),
                 if (_viewType == CalendarViewType.date &&
                     viewMode == CalendarSelectionMode.range)
-                  Gap(theme.density.baseGap * theme.scaling * 2),
+                  SizedBox(width: theme.density.baseGap * theme.scaling * 2),
                 if (_viewType == CalendarViewType.date &&
                     viewMode == CalendarSelectionMode.range)
                   Expanded(
@@ -350,13 +401,14 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
                                   break;
                               }
                             },
-                            child: Text(getHeaderText(
-                                    localizations, _alternateView, _viewType))
-                                .foreground()
-                                .small()
-                                .medium()
-                                .center(),
-                          ).sized(height: theme.scaling * 32),
+                            child: Text(
+                              getHeaderText(
+                                localizations,
+                                _alternateView,
+                                _viewType,
+                              ),
+                            ).foreground().small().medium().center(),
+                          ).constrained(minHeight: theme.scaling * 32),
                         ),
                         SizedBox(
                           width: theme.scaling * 16,
@@ -379,15 +431,18 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
                               }
                             });
                           },
-                          child: Icon(LucideIcons.arrowRight, color: arrowColor)
-                              .iconXSmall(),
+                          child: _buildDirectionalArrow(
+                            context,
+                            LucideIcons.arrowRight,
+                            arrowColor,
+                          ).iconXSmall(),
                         ),
                       ],
                     ),
                   ),
               ],
             ),
-            Gap(theme.density.baseGap * theme.scaling * 2),
+            SizedBox(height: theme.density.baseGap * theme.scaling * 2),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: viewMode == CalendarSelectionMode.range
@@ -424,7 +479,7 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
                 ),
                 if (_viewType == CalendarViewType.date &&
                     viewMode == CalendarSelectionMode.range)
-                  Gap(theme.density.baseGap * theme.scaling * 2),
+                  SizedBox(width: theme.density.baseGap * theme.scaling * 2),
                 if (_viewType == CalendarViewType.date &&
                     viewMode == CalendarSelectionMode.range)
                   buildView(
@@ -465,8 +520,11 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
                     }
                   });
                 },
-                child:
-                    Icon(LucideIcons.arrowLeft, color: arrowColor).iconXSmall(),
+                child: _buildDirectionalArrow(
+                  context,
+                  LucideIcons.arrowLeft,
+                  arrowColor,
+                ).iconXSmall(),
               ),
               SizedBox(
                 width: theme.scaling * 16,
@@ -490,12 +548,10 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
                         break;
                     }
                   },
-                  child: Text(getHeaderText(localizations, _view, _viewType))
-                      .foreground()
-                      .small()
-                      .medium()
-                      .center(),
-                ).sized(height: theme.scaling * 32),
+                  child: Text(
+                    getHeaderText(localizations, _view, _viewType),
+                  ).foreground().small().medium().center(),
+                ).constrained(minHeight: theme.scaling * 32),
               ),
               SizedBox(
                 width: theme.scaling * 16,
@@ -517,12 +573,15 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
                     }
                   });
                 },
-                child: Icon(LucideIcons.arrowRight, color: arrowColor)
-                    .iconXSmall(),
+                child: _buildDirectionalArrow(
+                  context,
+                  LucideIcons.arrowRight,
+                  arrowColor,
+                ).iconXSmall(),
               ),
             ],
           ),
-          Gap(theme.density.baseGap * theme.scaling * 2),
+          SizedBox(height: theme.density.baseGap * theme.scaling * 2),
           buildView(
             context,
             _yearSelectStart,
@@ -582,6 +641,7 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
       value: _value,
       view: view,
       stateBuilder: widget.stateBuilder,
+      theme: widget.theme,
       onChanged: (value) {
         setState(() {
           _value = value;
@@ -1079,7 +1139,7 @@ extension CalendarDateTime on DateTime {
 ///     : DateState.enabled,
 /// )
 /// ```
-class Calendar extends StatefulWidget {
+class Calendar extends StatefulWidget implements Styleable<CalendarTheme> {
   /// The current date for highlighting purposes (defaults to DateTime.now()).
   final DateTime? now;
 
@@ -1101,6 +1161,10 @@ class Calendar extends StatefulWidget {
   /// Builder function to determine the state of each date.
   final DateStateBuilder? stateBuilder;
 
+  /// {@macro shadcn_flutter.Styleable.theme}
+  @override
+  final CalendarTheme? theme;
+
   /// Creates a [Calendar] widget with flexible date selection capabilities.
   ///
   /// Configures the calendar's view, selection behavior, and interaction handling
@@ -1114,6 +1178,7 @@ class Calendar extends StatefulWidget {
   /// - [onChanged] (`ValueChanged<CalendarValue>?`, optional): Called when selection changes
   /// - [isDateEnabled] (bool Function(DateTime)?, optional): Legacy date validation function
   /// - [stateBuilder] (DateStateBuilder?, optional): Custom date state validation
+  /// - [theme] (CalendarTheme?, optional): Styling for this calendar alone
   ///
   /// The [view] parameter determines which month and year are shown in the calendar grid.
   /// Use [CalendarView.now()] for current month or [CalendarView(year, month)] for specific dates.
@@ -1140,6 +1205,7 @@ class Calendar extends StatefulWidget {
     this.onChanged,
     this.isDateEnabled,
     this.stateBuilder,
+    this.theme,
   });
 
   @override
@@ -1147,23 +1213,23 @@ class Calendar extends StatefulWidget {
 }
 
 class _CalendarState extends State<Calendar> {
-  late CalendarGridData _gridData;
+  CalendarGridData? _gridData;
 
-  @override
-  void initState() {
-    super.initState();
-    _gridData =
-        CalendarGridData(month: widget.view.month, year: widget.view.year);
-  }
-
-  @override
-  void didUpdateWidget(covariant Calendar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.view.year != widget.view.year ||
-        oldWidget.view.month != widget.view.month) {
-      _gridData =
-          CalendarGridData(month: widget.view.month, year: widget.view.year);
+  /// Returns the grid of the viewed month starting on [firstDayOfWeek],
+  /// reusing the last grid while neither has changed.
+  CalendarGridData _resolveGridData(int firstDayOfWeek) {
+    final gridData = _gridData;
+    if (gridData != null &&
+        gridData.month == widget.view.month &&
+        gridData.year == widget.view.year &&
+        gridData.firstDayOfWeek == firstDayOfWeek) {
+      return gridData;
     }
+    return _gridData = CalendarGridData(
+      month: widget.view.month,
+      year: widget.view.year,
+      firstDayOfWeek: firstDayOfWeek,
+    );
   }
 
   void _handleTap(DateTime date) {
@@ -1245,8 +1311,14 @@ class _CalendarState extends State<Calendar> {
 
   @override
   Widget build(BuildContext context) {
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<CalendarTheme>(context);
+    final firstDayOfWeek = styleValue(
+      themeValue: compTheme?.firstDayOfWeek,
+      defaultValue: DateTime.sunday,
+    );
     return CalendarGrid(
-      data: _gridData,
+      data: _resolveGridData(firstDayOfWeek),
       itemBuilder: (item) {
         DateTime date = item.date;
         CalendarValueLookup lookup =
@@ -1379,10 +1451,8 @@ class MonthCalendar extends StatelessWidget {
       );
     }
     for (int i = 0; i < months.length; i += 4) {
-      rows.add(Gap(theme.density.baseGap * theme.scaling));
-      rows.add(Row(
-        children: months.sublist(i, i + 4),
-      ));
+      rows.add(SizedBox(height: theme.density.baseGap * theme.scaling));
+      rows.add(Row(children: months.sublist(i, i + 4)));
     }
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1477,10 +1547,8 @@ class YearCalendar extends StatelessWidget {
       );
     }
     for (int i = 0; i < years.length; i += 4) {
-      rows.add(Gap(theme.density.baseGap * theme.scaling));
-      rows.add(Row(
-        children: years.sublist(i, i + 4),
-      ));
+      rows.add(SizedBox(height: theme.density.baseGap * theme.scaling));
+      rows.add(Row(children: years.sublist(i, i + 4)));
     }
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1865,32 +1933,44 @@ class CalendarGridData {
   /// The list of calendar grid items including current and adjacent month dates.
   final List<CalendarGridItem> items;
 
+  /// The day each week of the grid starts on, from [DateTime.monday] to
+  /// [DateTime.sunday].
+  final int firstDayOfWeek;
+
   /// Creates calendar grid data for the specified month and year.
   ///
   /// Automatically calculates and includes dates from previous and next months
-  /// to fill complete weeks in the grid.
-  factory CalendarGridData({required int month, required int year}) {
+  /// to fill complete weeks in the grid. Each week starts on [firstDayOfWeek],
+  /// from [DateTime.monday] to [DateTime.sunday], which defaults to
+  /// [DateTime.sunday].
+  factory CalendarGridData({
+    required int month,
+    required int year,
+    int firstDayOfWeek = DateTime.sunday,
+  }) {
+    assert(
+      firstDayOfWeek >= DateTime.monday && firstDayOfWeek <= DateTime.sunday,
+      'firstDayOfWeek must be between DateTime.monday and DateTime.sunday',
+    );
     DateTime firstDayOfMonth = DateTime(year, month, 1);
     int daysInMonth = DateTime(year, month == 12 ? 1 : month + 1, 0).day;
 
-    int prevMonthDays = firstDayOfMonth.weekday;
-    DateTime prevMonthLastDay =
-        firstDayOfMonth.subtract(Duration(days: prevMonthDays));
+    int prevMonthDays = (firstDayOfMonth.weekday - firstDayOfWeek) % 7;
 
     List<CalendarGridItem> items = [];
 
     int itemCount = 0;
 
-    if (prevMonthDays < 7) {
-      for (int i = 0; i < prevMonthDays; i++) {
-        int currentItemIndex = itemCount++;
-        items.add(CalendarGridItem(
-          prevMonthLastDay.add(Duration(days: i)),
+    for (int i = 0; i < prevMonthDays; i++) {
+      int currentItemIndex = itemCount++;
+      items.add(
+        CalendarGridItem(
+          DateTime(year, month, i - prevMonthDays + 1),
           currentItemIndex % 7,
           true,
           currentItemIndex ~/ 7,
-        ));
-      }
+        ),
+      );
     }
 
     for (int i = 0; i < daysInMonth; i++) {
@@ -1905,24 +1985,25 @@ class CalendarGridData {
     }
 
     int remainingDays = (7 - (items.length % 7)) % 7;
-    DateTime nextMonthFirstDay = DateTime(year, month + 1, 1);
 
     if (remainingDays < 7) {
       for (int i = 0; i < remainingDays; i++) {
         int currentItemIndex = itemCount++;
-        items.add(CalendarGridItem(
-          nextMonthFirstDay.add(Duration(days: i)),
-          currentItemIndex % 7,
-          true,
-          currentItemIndex ~/ 7,
-        ));
+        items.add(
+          CalendarGridItem(
+            DateTime(year, month + 1, i + 1),
+            currentItemIndex % 7,
+            true,
+            currentItemIndex ~/ 7,
+          ),
+        );
       }
     }
 
-    return CalendarGridData._(month, year, items);
+    return CalendarGridData._(month, year, items, firstDayOfWeek);
   }
 
-  CalendarGridData._(this.month, this.year, this.items);
+  CalendarGridData._(this.month, this.year, this.items, this.firstDayOfWeek);
 
   @override
   bool operator ==(Object other) {
@@ -1931,11 +2012,12 @@ class CalendarGridData {
     return other is CalendarGridData &&
         other.month == month &&
         other.year == year &&
+        other.firstDayOfWeek == firstDayOfWeek &&
         listEquals(other.items, items);
   }
 
   @override
-  int get hashCode => Object.hash(month, year, items);
+  int get hashCode => Object.hash(month, year, firstDayOfWeek, items);
 }
 
 /// Individual item within a calendar grid representing a single date cell.
@@ -2023,7 +2105,7 @@ class CalendarGrid extends StatelessWidget {
     List<Widget> rows = [];
     List<Widget> weekDays = [];
     for (int i = 0; i < 7; i++) {
-      int weekday = ((i - 1) % 7) + 1;
+      int weekday = ((data.firstDayOfWeek - 1 + i) % 7) + 1;
       weekDays.add(
         Container(
           width: theme.scaling * 32,

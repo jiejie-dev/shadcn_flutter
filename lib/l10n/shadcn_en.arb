@@ -8,8 +8,7 @@
   "@formLessThan": {
     "placeholders": {
       "value": {
-        "type": "double",
-        "format": "decimalPattern"
+        "type": "Object"
       }
     }
   },
@@ -17,8 +16,7 @@
   "@formGreaterThan": {
     "placeholders": {
       "value": {
-        "type": "double",
-        "format": "decimalPattern"
+        "type": "Object"
       }
     }
   },
@@ -26,17 +24,17 @@
   "@formLessThanOrEqualTo": {
     "placeholders": {
       "value": {
-        "type": "double",
-        "format": "decimalPattern"
+        "type": "Object"
       }
     }
   },
+  "formPhoneNumberInvalid": "Phone number is invalid",
+  "formPhoneNumberEmpty": "Phone number is required",
   "formGreaterThanOrEqualTo": "Must be greater than or equal to {value}",
   "@formGreaterThanOrEqualTo": {
     "placeholders": {
       "value": {
-        "type": "double",
-        "format": "decimalPattern"
+        "type": "Object"
       }
     }
   },
@@ -50,6 +48,14 @@
       "max": {
         "type": "double",
         "format": "decimalPattern"
+      }
+    }
+  },
+  "formEqualTo": "Must be equal to {value}",
+  "@formEqualTo": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
       }
     }
   },
@@ -139,6 +145,7 @@
   "menuCopy": "Copy",
   "menuPaste": "Paste",
   "menuSelectAll": "Select All",
+  "noSpellCheckReplacements": "No Replacements Found",
   "menuUndo": "Undo",
   "menuRedo": "Redo",
   "menuDelete": "Delete",

@@ -99,7 +99,11 @@ class BadgeTheme extends ComponentThemeData {
 ///   trailing: Icon(Icons.notifications, size: 14),
 /// );
 /// ```
-class PrimaryBadge extends StatelessWidget {
+class PrimaryBadge extends StatelessWidget implements Styleable<BadgeTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final BadgeTheme? theme;
+
   /// The main content of the badge.
   final Widget child;
 
@@ -121,6 +125,7 @@ class PrimaryBadge extends StatelessWidget {
 
   /// Creates a primary badge.
   const PrimaryBadge({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -131,8 +136,9 @@ class PrimaryBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<BadgeTheme>(context);
-    final baseStyle = style ??
+    final compTheme = theme ?? ComponentTheme.maybeOf<BadgeTheme>(context);
+    final baseStyle =
+        style ??
         compTheme?.primaryStyle ??
         const ButtonStyle.primary(
           size: ButtonSize.small,
@@ -160,7 +166,11 @@ class PrimaryBadge extends StatelessWidget {
 ///
 /// Similar to [PrimaryBadge] but with secondary (muted) styling suitable for
 /// less prominent information.
-class SecondaryBadge extends StatelessWidget {
+class SecondaryBadge extends StatelessWidget implements Styleable<BadgeTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final BadgeTheme? theme;
+
   /// The main content of the badge.
   final Widget child;
 
@@ -178,6 +188,7 @@ class SecondaryBadge extends StatelessWidget {
 
   /// Creates a secondary badge with the specified child content.
   const SecondaryBadge({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -188,8 +199,9 @@ class SecondaryBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<BadgeTheme>(context);
-    final baseStyle = style ??
+    final compTheme = theme ?? ComponentTheme.maybeOf<BadgeTheme>(context);
+    final baseStyle =
+        style ??
         compTheme?.secondaryStyle ??
         const ButtonStyle.secondary(
           size: ButtonSize.small,
@@ -217,7 +229,11 @@ class SecondaryBadge extends StatelessWidget {
 ///
 /// Uses outline styling with a visible border and no background fill,
 /// suitable for less visually prominent badge elements.
-class OutlineBadge extends StatelessWidget {
+class OutlineBadge extends StatelessWidget implements Styleable<BadgeTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final BadgeTheme? theme;
+
   /// The main content of the badge.
   final Widget child;
 
@@ -235,6 +251,7 @@ class OutlineBadge extends StatelessWidget {
 
   /// Creates an outline badge with the specified child content.
   const OutlineBadge({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -245,8 +262,9 @@ class OutlineBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<BadgeTheme>(context);
-    final baseStyle = style ??
+    final compTheme = theme ?? ComponentTheme.maybeOf<BadgeTheme>(context);
+    final baseStyle =
+        style ??
         compTheme?.outlineStyle ??
         const ButtonStyle.outline(
           size: ButtonSize.small,
@@ -274,7 +292,12 @@ class OutlineBadge extends StatelessWidget {
 ///
 /// Uses destructive (typically red) styling to indicate dangerous, destructive,
 /// or critical information that requires user attention.
-class DestructiveBadge extends StatelessWidget {
+class DestructiveBadge extends StatelessWidget
+    implements Styleable<BadgeTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final BadgeTheme? theme;
+
   /// The main content of the badge.
   final Widget child;
 
@@ -292,6 +315,7 @@ class DestructiveBadge extends StatelessWidget {
 
   /// Creates a destructive badge with the specified child content.
   const DestructiveBadge({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -302,8 +326,9 @@ class DestructiveBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<BadgeTheme>(context);
-    final baseStyle = style ??
+    final compTheme = theme ?? ComponentTheme.maybeOf<BadgeTheme>(context);
+    final baseStyle =
+        style ??
         compTheme?.destructiveStyle ??
         const ButtonStyle.destructive(
           size: ButtonSize.small,

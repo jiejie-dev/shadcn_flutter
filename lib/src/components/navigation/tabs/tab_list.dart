@@ -141,7 +141,11 @@ class TabListTheme extends ComponentThemeData {
 ///   ],
 /// )
 /// ```
-class TabList extends StatelessWidget {
+class TabList extends StatelessWidget implements Styleable<TabListTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final TabListTheme? theme;
+
   /// List of tab child widgets to display in the tab list.
   ///
   /// Type: `List<TabChild>`. Each TabChild represents one selectable tab
@@ -191,6 +195,7 @@ class TabList extends StatelessWidget {
   /// )
   /// ```
   const TabList({
+    this.theme,
     super.key,
     required this.children,
     required this.index,
@@ -203,7 +208,8 @@ class TabList extends StatelessWidget {
     Widget child,
   ) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<TabListTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<TabListTheme>(context);
     final indicatorColor = styleValue(
       defaultValue: theme.colorScheme.primary,
       themeValue: compTheme?.indicatorColor,
@@ -238,7 +244,8 @@ class TabList extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<TabListTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<TabListTheme>(context);
     final borderColor = styleValue(
       defaultValue: theme.colorScheme.border,
       themeValue: compTheme?.borderColor,

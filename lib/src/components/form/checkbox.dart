@@ -469,7 +469,11 @@ enum CheckboxState implements Comparable<CheckboxState> {
 ///   trailing: Text('Enable security features'),
 /// )
 /// ```
-class Checkbox extends StatefulWidget {
+class Checkbox extends StatefulWidget implements Styleable<CheckboxTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final CheckboxTheme? theme;
+
   /// Current state of the checkbox.
   ///
   /// Must be one of [CheckboxState.checked], [CheckboxState.unchecked], or
@@ -581,6 +585,7 @@ class Checkbox extends StatefulWidget {
   /// )
   /// ```
   const Checkbox({
+    this.theme,
     super.key,
     required this.state,
     required this.onChanged,
@@ -659,7 +664,8 @@ class _CheckboxState extends State<Checkbox>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<CheckboxTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<CheckboxTheme>(context);
     final size = styleValue(
         widgetValue: widget.size,
         themeValue: compTheme?.size,

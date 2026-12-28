@@ -733,7 +733,12 @@ class FormattedInputController extends ValueNotifier<FormattedValue>
 /// );
 /// ```
 class FormattedInput extends StatefulWidget
-    with ControlledComponent<FormattedValue> {
+    with ControlledComponent<FormattedValue>
+    implements Styleable<FormattedInputTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final FormattedInputTheme? theme;
+
   @override
   final FormattedValue? initialValue;
   @override
@@ -789,6 +794,7 @@ class FormattedInput extends StatefulWidget
   /// );
   /// ```
   const FormattedInput({
+    this.theme,
     super.key,
     this.initialValue,
     this.onChanged,
@@ -917,7 +923,8 @@ class _FormattedInputState extends State<FormattedInput> {
         }
       }
     }
-    final compTheme = ComponentTheme.maybeOf<FormattedInputTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<FormattedInputTheme>(context);
     return ConstrainedBox(
       constraints: compTheme?.height != null
           ? BoxConstraints.tightFor(height: compTheme!.height! * theme.scaling)
@@ -1044,7 +1051,12 @@ typedef FormattedInputPopupBuilder<T> = Widget Function(
 /// )
 /// ```
 class FormattedObjectInput<T> extends StatefulWidget
-    with ControlledComponent<T?> {
+    with ControlledComponent<T?>
+    implements Styleable<FormattedInputTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final FormattedInputTheme? theme;
+
   @override
 
   /// The initial value of the input.
@@ -1091,6 +1103,7 @@ class FormattedObjectInput<T> extends StatefulWidget
 
   /// Creates a [FormattedObjectInput].
   const FormattedObjectInput({
+    this.theme,
     super.key,
     this.initialValue,
     this.onChanged,
@@ -1269,32 +1282,34 @@ class _FormattedObjectInputState<T> extends State<FormattedObjectInput<T>> {
   Widget build(BuildContext context) {
     var popoverIcon = widget.popoverIcon;
     return FormattedInput(
-        controller: _formattedController,
-        onChanged: (value) {
-          List<String> values = value.values.map((part) {
-            return part.value ?? '';
-          }).toList();
-          widget.onPartsChanged?.call(values);
-          T? newValue = widget.converter.convertB(values);
-          _controller.value = newValue;
-        },
-        trailing: popoverIcon == null
-            ? null
-            : ListenableBuilder(
-                listenable: _popoverController,
-                builder: (context, child) {
-                  return WidgetStatesProvider(
-                    states: {
-                      if (_popoverController.hasOpenPopover)
-                        WidgetState.hovered,
-                    },
-                    child: child!,
-                  );
-                },
-                child: IconButton.text(
-                  icon: popoverIcon,
-                  density: ButtonDensity.compact,
-                  onPressed: _openPopover,
-                )));
+      theme: widget.theme,
+      controller: _formattedController,
+      onChanged: (value) {
+        List<String> values = value.values.map((part) {
+          return part.value ?? '';
+        }).toList();
+        widget.onPartsChanged?.call(values);
+        T? newValue = widget.converter.convertB(values);
+        _controller.value = newValue;
+      },
+      trailing: popoverIcon == null
+          ? null
+          : ListenableBuilder(
+              listenable: _popoverController,
+              builder: (context, child) {
+                return WidgetStatesProvider(
+                  states: {
+                    if (_popoverController.hasOpenPopover) WidgetState.hovered,
+                  },
+                  child: child!,
+                );
+              },
+              child: IconButton.text(
+                icon: popoverIcon,
+                density: ButtonDensity.compact,
+                onPressed: _openPopover,
+              ),
+            ),
+    );
   }
 }

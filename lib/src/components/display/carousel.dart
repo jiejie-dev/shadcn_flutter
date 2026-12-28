@@ -509,7 +509,11 @@ class CarouselTheme extends ComponentThemeData {
 ///   pauseOnHover: true,
 /// )
 /// ```
-class Carousel extends StatefulWidget {
+class Carousel extends StatefulWidget implements Styleable<CarouselTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final CarouselTheme? theme;
+
   /// The carousel transition.
   final CarouselTransition transition;
 
@@ -575,6 +579,7 @@ class Carousel extends StatefulWidget {
 
   /// Creates a carousel.
   const Carousel({
+    this.theme,
     super.key,
     required this.itemBuilder,
     this.itemCount,
@@ -619,12 +624,13 @@ class _CarouselState extends State<Carousel>
 
   late int _currentIndex;
 
-  CarouselTheme? _theme;
+  CarouselTheme? _inheritedTheme;
+  CarouselTheme? get _theme => widget.theme ?? _inheritedTheme;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _theme = ComponentTheme.maybeOf<CarouselTheme>(context);
+    _inheritedTheme = ComponentTheme.maybeOf<CarouselTheme>(context);
   }
 
   CarouselAlignment get _alignment => styleValue(

@@ -183,7 +183,12 @@ class ColorPickerTheme extends ComponentThemeData {
 ///   enableEyeDropper: true,
 /// )
 /// ```
-class ColorPicker extends StatefulWidget {
+class ColorPicker extends StatefulWidget
+    implements Styleable<ColorPickerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ColorPickerTheme? theme;
+
   /// The current color value.
   final ColorDerivative value;
 
@@ -228,6 +233,7 @@ class ColorPicker extends StatefulWidget {
 
   /// Creates a [ColorPicker] widget.
   const ColorPicker({
+    this.theme,
     super.key,
     required this.value,
     this.onChanged,
@@ -284,7 +290,8 @@ class _ColorPickerState extends State<ColorPicker> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final componentTheme = ComponentTheme.maybeOf<ColorPickerTheme>(context);
+    final componentTheme =
+        widget.theme ?? ComponentTheme.maybeOf<ColorPickerTheme>(context);
     final spacing = styleValue(
         defaultValue: 12.0,
         themeValue: componentTheme?.spacing,
@@ -390,7 +397,8 @@ class _ColorPickerState extends State<ColorPicker> {
   }
 
   List<Widget> buildSliders(BuildContext context) {
-    final componentTheme = ComponentTheme.maybeOf<ColorPickerTheme>(context);
+    final componentTheme =
+        widget.theme ?? ComponentTheme.maybeOf<ColorPickerTheme>(context);
     final sliderSize = styleValue(
       defaultValue: 24.0,
       themeValue: componentTheme?.sliderSize,
@@ -521,7 +529,12 @@ class _ColorPickerState extends State<ColorPicker> {
 ///
 /// Displays inputs for editing colors in RGB, HSL, HSV, or HEX formats
 /// with optional alpha channel and eye dropper tool support.
-class ColorControls extends StatelessWidget {
+class ColorControls extends StatelessWidget
+    implements Styleable<ColorPickerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ColorPickerTheme? theme;
+
   /// The current color value.
   final ColorDerivative value;
 
@@ -560,6 +573,7 @@ class ColorControls extends StatelessWidget {
 
   /// Creates color controls.
   const ColorControls({
+    this.theme,
     super.key,
     required this.value,
     this.onChanged,
@@ -577,7 +591,8 @@ class ColorControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ComponentTheme.maybeOf<ColorPickerTheme>(context);
+    final theme =
+        this.theme ?? ComponentTheme.maybeOf<ColorPickerTheme>(context);
     final locale = ShadcnLocalizations.of(context);
     final enableEyeDropper = styleValue(
         defaultValue: true,

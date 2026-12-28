@@ -109,7 +109,12 @@ typedef ScrollableBuilder = Widget Function(
 ///   child: MyContent(),
 /// )
 /// ```
-class ScrollableClient extends StatelessWidget {
+class ScrollableClient extends StatelessWidget
+    implements Styleable<ScrollableClientTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ScrollableClientTheme? theme;
+
   /// Whether this is the primary scrollable in the widget tree.
   final bool? primary;
 
@@ -148,6 +153,7 @@ class ScrollableClient extends StatelessWidget {
 
   /// Creates a [ScrollableClient].
   const ScrollableClient({
+    this.theme,
     super.key,
     this.primary,
     this.mainAxis = Axis.vertical,
@@ -202,13 +208,19 @@ class ScrollableClient extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    assert(axisDirectionToAxis(verticalDetails.direction) == Axis.vertical,
-        'TwoDimensionalScrollView.verticalDetails are not Axis.vertical.');
-    assert(axisDirectionToAxis(horizontalDetails.direction) == Axis.horizontal,
-        'TwoDimensionalScrollView.horizontalDetails are not Axis.horizontal.');
+    assert(
+      axisDirectionToAxis(verticalDetails.direction) == Axis.vertical,
+      'TwoDimensionalScrollView.verticalDetails are not Axis.vertical.',
+    );
+    assert(
+      axisDirectionToAxis(horizontalDetails.direction) == Axis.horizontal,
+      'TwoDimensionalScrollView.horizontalDetails are not Axis.horizontal.',
+    );
 
-    final compTheme = ComponentTheme.maybeOf<ScrollableClientTheme>(context);
-    final diag = diagonalDragBehavior ??
+    final compTheme =
+        theme ?? ComponentTheme.maybeOf<ScrollableClientTheme>(context);
+    final diag =
+        diagonalDragBehavior ??
         compTheme?.diagonalDragBehavior ??
         DiagonalDragBehavior.none;
     final dragStart = dragStartBehavior ??
@@ -322,14 +334,42 @@ class ScrollableClientViewport extends TwoDimensionalViewport {
       overscroll: overscroll,
     );
   }
+
+  // `RenderObjectWidget` supplies an empty default, so without this the render
+  // object would keep the delegate, offsets and axis directions it was created
+  // with. Most visibly that froze [ScrollableClient.builder] at its first
+  // closure, so content built from state that later changed never updated.
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderScrollableClientViewport renderObject,
+  ) {
+    renderObject
+      ..horizontalOffset = horizontalOffset
+      ..horizontalAxisDirection = horizontalAxisDirection
+      ..verticalOffset = verticalOffset
+      ..verticalAxisDirection = verticalAxisDirection
+      ..delegate = delegate
+      ..mainAxis = mainAxis
+      ..clipBehavior = clipBehavior
+      ..overscroll = overscroll;
+  }
 }
 
 /// Render object for [ScrollableClientViewport].
 ///
 /// Manages the two-dimensional viewport rendering with overscroll support.
 class RenderScrollableClientViewport extends RenderTwoDimensionalViewport {
+  bool _overscroll;
+
   /// Whether overscroll effects are enabled.
-  final bool overscroll;
+  bool get overscroll => _overscroll;
+
+  set overscroll(bool value) {
+    if (_overscroll == value) return;
+    _overscroll = value;
+    markNeedsLayout();
+  }
 
   /// Creates a [RenderScrollableClientViewport].
   RenderScrollableClientViewport({
@@ -342,8 +382,8 @@ class RenderScrollableClientViewport extends RenderTwoDimensionalViewport {
     required super.childManager,
     super.cacheExtent,
     super.clipBehavior = Clip.hardEdge,
-    required this.overscroll,
-  });
+    required bool overscroll,
+  }) : _overscroll = overscroll;
 
   @override
   void layoutChildSequence() {

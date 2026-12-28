@@ -173,7 +173,12 @@ class RefreshTriggerTheme extends ComponentThemeData {
 ///   ),
 /// )
 /// ```
-class RefreshTrigger extends StatefulWidget {
+class RefreshTrigger extends StatefulWidget
+    implements Styleable<RefreshTriggerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final RefreshTriggerTheme? theme;
+
   /// Default indicator builder that creates a spinning progress indicator.
   ///
   /// Displays a platform-appropriate circular progress indicator that rotates
@@ -261,6 +266,7 @@ class RefreshTrigger extends StatefulWidget {
   /// )
   /// ```
   const RefreshTrigger({
+    this.theme,
     super.key,
     this.minExtent,
     this.maxExtent,
@@ -468,7 +474,8 @@ class RefreshTriggerState extends State<RefreshTrigger>
 
   void _updateThemeValues() {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<RefreshTriggerTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<RefreshTriggerTheme>(context);
     final densityContainerPadding =
         theme.density.baseContainerPadding * theme.scaling;
 

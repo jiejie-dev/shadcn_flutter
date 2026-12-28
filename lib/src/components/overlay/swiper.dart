@@ -367,7 +367,11 @@ class SheetSwiperHandler extends SwiperHandler {
 ///   ),
 /// )
 /// ```
-class Swiper extends StatefulWidget {
+class Swiper extends StatefulWidget implements Styleable<SwiperTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final SwiperTheme? theme;
+
   /// Whether swipe gestures are enabled.
   final bool enabled;
 
@@ -460,6 +464,7 @@ class Swiper extends StatefulWidget {
   /// )
   /// ```
   const Swiper({
+    this.theme,
     super.key,
     this.enabled = true,
     required this.position,
@@ -578,7 +583,8 @@ class _SwiperState extends State<Swiper> {
 
   void _onDragStart(DragStartDetails details) {
     _onDragCancel();
-    final compTheme = ComponentTheme.maybeOf<SwiperTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<SwiperTheme>(context);
     _activeOverlay = widget.handler.openSwiper(
       context: context,
       builder: (context) {
@@ -605,11 +611,9 @@ class _SwiperState extends State<Swiper> {
     );
   }
 
-  Widget _buildGesture({
-    required Widget child,
-    required bool draggable,
-  }) {
-    final compTheme = ComponentTheme.maybeOf<SwiperTheme>(context);
+  Widget _buildGesture({required Widget child, required bool draggable}) {
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<SwiperTheme>(context);
     final behavior =
         widget.behavior ?? compTheme?.behavior ?? HitTestBehavior.translucent;
     if (widget.position == OverlayPosition.top ||

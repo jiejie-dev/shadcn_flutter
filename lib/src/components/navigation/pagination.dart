@@ -89,7 +89,11 @@ class PaginationTheme extends ComponentThemeData {
 ///   hideNextOnLastPage: true,
 /// );
 /// ```
-class Pagination extends StatelessWidget {
+class Pagination extends StatelessWidget implements Styleable<PaginationTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final PaginationTheme? theme;
+
   /// The current active page number (1-indexed).
   ///
   /// Must be between 1 and [totalPages] inclusive.
@@ -158,6 +162,7 @@ class Pagination extends StatelessWidget {
   /// - [showLabel]: Show button labels (optional, uses theme default)
   /// - [gap]: Spacing between controls (optional, uses theme default)
   const Pagination({
+    this.theme,
     super.key,
     required this.page,
     required this.totalPages,
@@ -276,7 +281,8 @@ class Pagination extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<PaginationTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<PaginationTheme>(context);
     final gap = styleValue(
       widgetValue: this.gap,
       themeValue: compTheme?.gap,

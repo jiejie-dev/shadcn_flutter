@@ -2,6 +2,12 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 /// Extension methods for [ShadcnLocalizations] to provide additional formatting and utility functions.
 extension ShadcnLocalizationsExtensions on ShadcnLocalizations {
+  /// Reading direction of this translation.
+  TextDirection get textDirection =>
+      const {'ar', 'fa', 'he', 'ps', 'ur'}.contains(localeName.split('_').first)
+      ? TextDirection.rtl
+      : TextDirection.ltr;
+
   bool get _isChinese => localeName.startsWith('zh');
 
   /// Chinese uses year/month/day; English uses month/day/year.

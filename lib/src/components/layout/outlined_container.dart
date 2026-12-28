@@ -189,7 +189,12 @@ class OutlinedContainerTheme extends ComponentThemeData {
 ///   child: Text('Outlined content'),
 /// )
 /// ```
-class OutlinedContainer extends StatefulWidget {
+class OutlinedContainer extends StatefulWidget
+    implements Styleable<OutlinedContainerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final OutlinedContainerTheme? theme;
+
   /// The child widget to display inside the container.
   final Widget child;
 
@@ -260,6 +265,7 @@ class OutlinedContainer extends StatefulWidget {
 
   /// Creates an [OutlinedContainer].
   const OutlinedContainer({
+    this.theme,
     super.key,
     required this.child,
     this.borderColor,
@@ -287,7 +293,8 @@ class _OutlinedContainerState extends State<OutlinedContainer> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<OutlinedContainerTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<OutlinedContainerTheme>(context);
     var borderRadius = styleValue(
       defaultValue: theme.borderRadiusXl,
       themeValue: compTheme?.borderRadius,

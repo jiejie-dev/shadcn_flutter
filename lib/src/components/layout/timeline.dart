@@ -233,7 +233,11 @@ class TimelineData {
 ///   ],
 /// );
 /// ```
-class Timeline extends StatelessWidget {
+class Timeline extends StatelessWidget implements Styleable<TimelineTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final TimelineTheme? theme;
+
   /// List of timeline entries to display.
   ///
   /// Each [TimelineData] object represents one row in the timeline with
@@ -278,6 +282,7 @@ class Timeline extends StatelessWidget {
   /// );
   /// ```
   const Timeline({
+    this.theme,
     super.key,
     required this.data,
     // this.timeConstraints = const BoxConstraints(
@@ -291,8 +296,10 @@ class Timeline extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<TimelineTheme>(context);
-    final timeConstraints = this.timeConstraints ??
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<TimelineTheme>(context);
+    final timeConstraints =
+        this.timeConstraints ??
         compTheme?.timeConstraints ??
         BoxConstraints(minWidth: 120 * scaling, maxWidth: 120 * scaling);
     final spacing = compTheme?.spacing ?? 16 * scaling;

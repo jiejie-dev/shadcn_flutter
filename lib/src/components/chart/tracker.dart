@@ -309,7 +309,11 @@ class TrackerTheme extends ComponentThemeData {
 ///   ],
 /// );
 /// ```
-class Tracker extends StatelessWidget {
+class Tracker extends StatelessWidget implements Styleable<TrackerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final TrackerTheme? theme;
+
   /// List of data points to display as tracker segments.
   ///
   /// Type: `List<TrackerData>`. Each data point contains a status level
@@ -341,15 +345,13 @@ class Tracker extends StatelessWidget {
   ///   ],
   /// );
   /// ```
-  const Tracker({
-    super.key,
-    required this.data,
-  });
+  const Tracker({this.theme, super.key, required this.data});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final trackerTheme = ComponentTheme.maybeOf<TrackerTheme>(context);
+    final trackerTheme =
+        this.theme ?? ComponentTheme.maybeOf<TrackerTheme>(context);
     final densityGap = theme.density.baseGap * theme.scaling;
     return ClipRRect(
       borderRadius:

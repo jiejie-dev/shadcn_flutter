@@ -170,7 +170,11 @@ class ColorInputTheme extends ComponentThemeData {
 ///   enableEyeDropper: true,
 /// )
 /// ```
-class ColorInput extends StatefulWidget {
+class ColorInput extends StatefulWidget implements Styleable<ColorInputTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ColorInputTheme? theme;
+
   /// The current color value.
   final ColorDerivative value;
 
@@ -221,6 +225,7 @@ class ColorInput extends StatefulWidget {
 
   /// Creates a [ColorInput] widget.
   const ColorInput({
+    this.theme,
     super.key,
     required this.value,
     this.onChanging,
@@ -269,7 +274,8 @@ class _ColorInputState extends State<ColorInput>
     final locale = ShadcnLocalizations.of(context);
     final theme = Theme.of(context);
     final densityGap = theme.density.baseGap * theme.scaling;
-    final componentTheme = ComponentTheme.maybeOf<ColorInputTheme>(context);
+    final componentTheme =
+        widget.theme ?? ComponentTheme.maybeOf<ColorInputTheme>(context);
     final showAlpha = styleValue(
         defaultValue: true,
         themeValue: componentTheme?.showAlpha,

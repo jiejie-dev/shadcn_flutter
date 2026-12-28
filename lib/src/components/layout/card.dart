@@ -175,7 +175,11 @@ class CardTheme extends ComponentThemeData {
 ///   ),
 /// );
 /// ```
-class Card extends StatelessWidget {
+class Card extends StatelessWidget implements Styleable<CardTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final CardTheme? theme;
+
   /// The child widget to display within the card.
   final Widget child;
 
@@ -238,6 +242,7 @@ class Card extends StatelessWidget {
 
   /// Creates a [Card].
   const Card({
+    this.theme,
     super.key,
     required this.child,
     this.padding,
@@ -256,7 +261,7 @@ class Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<CardTheme>(context);
+    final compTheme = this.theme ?? ComponentTheme.maybeOf<CardTheme>(context);
     final scaling = theme.scaling;
     final densityContainerPadding =
         theme.density.baseContainerPadding * scaling;
@@ -350,7 +355,11 @@ class Card extends StatelessWidget {
 ///   child: Text('Overlay content'),
 /// )
 /// ```
-class SurfaceCard extends StatelessWidget {
+class SurfaceCard extends StatelessWidget implements Styleable<CardTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final CardTheme? theme;
+
   /// The child widget to display within the card.
   final Widget child;
 
@@ -412,6 +421,7 @@ class SurfaceCard extends StatelessWidget {
 
   /// Creates a [SurfaceCard].
   const SurfaceCard({
+    this.theme,
     super.key,
     required this.child,
     this.padding,
@@ -430,7 +440,7 @@ class SurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<CardTheme>(context);
+    final compTheme = this.theme ?? ComponentTheme.maybeOf<CardTheme>(context);
     var isSheetOverlay = SheetOverlayHandler.isSheetOverlay(context);
     final scaling = theme.scaling;
     final densityContainerPadding =

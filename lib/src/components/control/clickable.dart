@@ -43,6 +43,58 @@ extension WidgetStateExtension on Set<WidgetState> {
   bool get focused => contains(WidgetState.focused);
 }
 
+/// Resolves a value from the widget's current states and its build context.
+///
+/// Flutter's own [WidgetPropertyResolver] only receives the states; this adds
+/// the [BuildContext] so a resolver can read the ambient [Theme] instead of
+/// having the colors baked in at construction time.
+///
+/// Parameters:
+/// - [context]: The build context, for reading theme data.
+/// - [states]: The states currently active on the widget.
+///
+/// Returns the value of type [T] appropriate for those states.
+///
+/// Example:
+/// ```dart
+/// WidgetStatePropertyResolver<Color> background = (context, states) {
+///   if (states.disabled) return Theme.of(context).colorScheme.muted;
+///   if (states.hovered) return Theme.of(context).colorScheme.accent;
+///   return Theme.of(context).colorScheme.background;
+/// };
+/// ```
+///
+/// See also:
+/// - [WidgetStatePropertyDelegate], for overriding an already-resolved value.
+typedef WidgetStatePropertyResolver<T> =
+    T Function(BuildContext context, Set<WidgetState> states);
+
+/// Overrides a value that has already been resolved for the current states.
+///
+/// Unlike [WidgetStatePropertyResolver], a delegate also receives the [value]
+/// the widget would otherwise have used, so it can adjust one facet and leave
+/// the rest of the resolved value alone rather than rebuilding it from nothing.
+///
+/// Parameters:
+/// - [context]: The build context, for reading theme data.
+/// - [states]: The states currently active on the widget.
+/// - [value]: The value the widget resolved on its own.
+///
+/// Returns the final value of type [T].
+///
+/// Example:
+/// ```dart
+/// WidgetStatePropertyDelegate<Decoration> outline = (context, states, value) {
+///   return (value as BoxDecoration).copyWith(
+///     border: Border.all(
+///       color: states.focused ? Colors.blue : Colors.gray,
+///     ),
+///   );
+/// };
+/// ```
+typedef WidgetStatePropertyDelegate<T> =
+    T Function(BuildContext context, Set<WidgetState> states, T value);
+
 /// An abstract widget that provides state-aware visual variations.
 ///
 /// Enables widgets to display different appearances based on their current
@@ -723,7 +775,8 @@ class _ClickableState extends State<Clickable> {
   static Future<void> feedbackForTap(BuildContext context) async {
     final currentPlatform = Theme.of(context).platform;
     context.findRenderObject()!.sendSemanticsEvent(const TapSemanticEvent());
-    if (isMobile(currentPlatform)) {
+    if (currentPlatform == TargetPlatform.android ||
+        currentPlatform == TargetPlatform.fuchsia) {
       return SystemSound.play(SystemSoundType.click);
     }
     return Future<void>.value();
@@ -1141,7 +1194,26 @@ class _ClickableState extends State<Clickable> {
         );
       }
     }
-    final lerped = Decoration.lerp(a, b, t);
+    var lerped = Decoration.lerp(a, b, t);
+    // Decoration.lerp blends fills with Color.lerp, which is wrong whenever
+    // the two states differ in alpha — a hover tint fading in over an opaque
+    // surface visibly darkens on the way through. Redo the fill in
+    // premultiplied space.
+    if (lerped is BoxDecoration && a is BoxDecoration && b is BoxDecoration) {
+      lerped = lerped.copyWith(
+        color: lerpColorPremultiplied(a.color, b.color, t),
+      );
+    } else if (lerped is ShapeDecoration &&
+        a is ShapeDecoration &&
+        b is ShapeDecoration) {
+      lerped = ShapeDecoration(
+        color: lerpColorPremultiplied(a.color, b.color, t),
+        image: lerped.image,
+        gradient: lerped.gradient,
+        shadows: lerped.shadows,
+        shape: lerped.shape,
+      );
+    }
     if (lerped is BoxDecoration &&
         lerped.shape == BoxShape.circle &&
         lerped.borderRadius != null) {

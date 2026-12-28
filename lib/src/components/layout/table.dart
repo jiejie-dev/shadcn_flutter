@@ -674,7 +674,8 @@ enum TableCellResizeMode {
 ///   ],
 /// )
 /// ```
-class ResizableTable extends StatefulWidget {
+class ResizableTable extends StatefulWidget
+    implements Styleable<ResizableTableTheme> {
   /// List of table rows to display.
   final List<TableRow> rows;
 
@@ -682,6 +683,7 @@ class ResizableTable extends StatefulWidget {
   final ResizableTableController controller;
 
   /// Theme for table styling.
+  @override
   final ResizableTableTheme? theme;
 
   /// How content should be clipped at table boundaries.
@@ -1864,7 +1866,7 @@ class _FlattenedTableCell extends _TableCellData {
 ///   },
 /// );
 /// ```
-class Table extends StatefulWidget {
+class Table extends StatefulWidget implements Styleable<TableTheme> {
   /// List of rows to display in the table.
   ///
   /// Type: `List<TableRow>`. Contains the table data organized as rows.
@@ -1906,6 +1908,7 @@ class Table extends StatefulWidget {
   ///
   /// Type: `TableTheme?`. Controls borders, colors, and overall styling.
   /// If null, uses the default theme from [ComponentTheme].
+  @override
   final TableTheme? theme;
 
   /// Configuration for frozen cells during scrolling.

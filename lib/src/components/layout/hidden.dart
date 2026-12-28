@@ -94,7 +94,11 @@ class HiddenTheme extends ComponentThemeData {
 ///   ),
 /// )
 /// ```
-class Hidden extends StatelessWidget {
+class Hidden extends StatelessWidget implements Styleable<HiddenTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final HiddenTheme? theme;
+
   /// Whether the child widget should be hidden.
   ///
   /// When `true`, the child is hidden (optionally animated). When `false`,
@@ -148,6 +152,7 @@ class Hidden extends StatelessWidget {
   /// - [keepCrossAxisSize] (`bool?`, optional): Maintain cross-axis size.
   /// - [keepMainAxisSize] (`bool?`, optional): Maintain main-axis size.
   const Hidden({
+    this.theme,
     super.key,
     required this.hidden,
     required this.child,
@@ -162,7 +167,7 @@ class Hidden extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textDirection = Directionality.of(context);
-    final compTheme = ComponentTheme.maybeOf<HiddenTheme>(context);
+    final compTheme = theme ?? ComponentTheme.maybeOf<HiddenTheme>(context);
     final directionValue = styleValue(
       widgetValue: direction,
       themeValue: compTheme?.direction,

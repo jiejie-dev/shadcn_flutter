@@ -188,7 +188,12 @@ abstract class AvatarWidget extends Widget {
 ///   ),
 /// );
 /// ```
-class Avatar extends StatefulWidget implements AvatarWidget {
+class Avatar extends StatefulWidget
+    implements AvatarWidget, Styleable<AvatarTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final AvatarTheme? theme;
+
   /// Generates initials from a user's full name.
   ///
   /// Creates appropriate initials for avatar display from a given name string.
@@ -319,6 +324,7 @@ class Avatar extends StatefulWidget implements AvatarWidget {
   /// );
   /// ```
   const Avatar({
+    this.theme,
     super.key,
     required this.initials,
     this.backgroundColor,
@@ -360,6 +366,7 @@ class Avatar extends StatefulWidget implements AvatarWidget {
   /// );
   /// ```
   Avatar.network({
+    this.theme,
     super.key,
     required this.initials,
     this.backgroundColor,
@@ -384,7 +391,8 @@ class Avatar extends StatefulWidget implements AvatarWidget {
 class _AvatarState extends State<Avatar> {
   Widget _build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<AvatarTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<AvatarTheme>(context);
     double size = styleValue(
         widgetValue: widget.size,
         themeValue: compTheme?.size,
@@ -418,7 +426,8 @@ class _AvatarState extends State<Avatar> {
 
   Widget _buildInitials(BuildContext context, double borderRadius) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<AvatarTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<AvatarTheme>(context);
     final densityGap = theme.density.baseGap * theme.scaling;
     return Container(
       decoration: BoxDecoration(
@@ -457,7 +466,8 @@ class _AvatarState extends State<Avatar> {
       return _build(context);
     }
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<AvatarTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<AvatarTheme>(context);
     double size = styleValue(
         widgetValue: widget.size,
         themeValue: compTheme?.size,

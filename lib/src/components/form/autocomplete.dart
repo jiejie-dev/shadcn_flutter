@@ -132,7 +132,12 @@ class AutoCompleteTheme extends ComponentThemeData {
 ///   ),
 /// )
 /// ```
-class AutoComplete extends StatefulWidget {
+class AutoComplete extends StatefulWidget
+    implements Styleable<AutoCompleteTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final AutoCompleteTheme? theme;
+
   /// List of suggestions to display in the autocomplete popover.
   ///
   /// When non-empty, triggers the popover to appear with selectable options.
@@ -210,6 +215,7 @@ class AutoComplete extends StatefulWidget {
   /// )
   /// ```
   const AutoComplete({
+    this.theme,
     super.key,
     required this.suggestions,
     required this.child,
@@ -299,7 +305,8 @@ class _AutoCompleteState extends State<AutoComplete> {
   bool _isFocused = false;
 
   AutoCompleteMode get _mode {
-    final compTheme = ComponentTheme.maybeOf<AutoCompleteTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<AutoCompleteTheme>(context);
     return styleValue(
       widgetValue: widget.mode,
       themeValue: compTheme?.mode,
@@ -328,7 +335,8 @@ class _AutoCompleteState extends State<AutoComplete> {
       _popoverController.close();
     } else if (!_popoverController.hasOpenPopover &&
         _suggestions.value.isNotEmpty) {
-      final compTheme = ComponentTheme.maybeOf<AutoCompleteTheme>(context);
+      final compTheme =
+          widget.theme ?? ComponentTheme.maybeOf<AutoCompleteTheme>(context);
       _selectedIndex.value = -1;
       _popoverController.show(
         context: context,
@@ -336,7 +344,9 @@ class _AutoCompleteState extends State<AutoComplete> {
         builder: (context) {
           final theme = Theme.of(context);
           final densityGap = theme.density.baseGap * theme.scaling;
-          final compTheme = ComponentTheme.maybeOf<AutoCompleteTheme>(context);
+          final compTheme =
+              widget.theme ??
+              ComponentTheme.maybeOf<AutoCompleteTheme>(context);
           final popoverConstraints = styleValue<BoxConstraints>(
             widgetValue: widget.popoverConstraints,
             themeValue: compTheme?.popoverConstraints,

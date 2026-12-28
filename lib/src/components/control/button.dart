@@ -2159,13 +2159,21 @@ class ComponentThemeButtonStyle<T extends ButtonTheme>
   ///
   /// Parameters:
   /// - [fallback] (required): The default style used when theme override is not available.
-  const ComponentThemeButtonStyle({required this.fallback});
+  const ComponentThemeButtonStyle({required this.fallback, this.theme});
+
+  /// Overrides only this button without affecting nested buttons.
+  final T? theme;
+
+  /// Resolves a per-button theme against the original variance.
+  ComponentThemeButtonStyle<T> withTheme(T? value) => value == null
+      ? this
+      : ComponentThemeButtonStyle<T>(fallback: fallback, theme: value);
 
   /// Looks up the button theme of type [T] from the component theme.
   ///
   /// Returns the theme instance if found in the widget tree, or `null` if not present.
   T? find(BuildContext context) {
-    return ComponentTheme.maybeOf<T>(context);
+    return theme ?? ComponentTheme.maybeOf<T>(context);
   }
 
   @override
@@ -2799,7 +2807,7 @@ class ButtonVariance implements AbstractButtonStyle {
   /// Primary button variant with prominent filled appearance.
   ///
   /// Features high-contrast styling suitable for the main action on a screen.
-  static const AbstractButtonStyle primary =
+  static const ComponentThemeButtonStyle<PrimaryButtonTheme> primary =
       ComponentThemeButtonStyle<PrimaryButtonTheme>(
     fallback: ButtonVariance(
       decoration: _buttonPrimaryDecoration,
@@ -2814,7 +2822,7 @@ class ButtonVariance implements AbstractButtonStyle {
   /// Secondary button variant with muted appearance.
   ///
   /// Features subtle styling suitable for supporting or alternative actions.
-  static const AbstractButtonStyle secondary =
+  static const ComponentThemeButtonStyle<SecondaryButtonTheme> secondary =
       ComponentThemeButtonStyle<SecondaryButtonTheme>(
     fallback: ButtonVariance(
       decoration: _buttonSecondaryDecoration,
@@ -2829,7 +2837,7 @@ class ButtonVariance implements AbstractButtonStyle {
   /// Outline button variant with border and transparent background.
   ///
   /// Features a visible border without filled background, suitable for secondary actions.
-  static const AbstractButtonStyle outline =
+  static const ComponentThemeButtonStyle<OutlineButtonTheme> outline =
       ComponentThemeButtonStyle<OutlineButtonTheme>(
     fallback: ButtonVariance(
       decoration: _buttonOutlineDecoration,
@@ -2844,7 +2852,7 @@ class ButtonVariance implements AbstractButtonStyle {
   /// Ghost button variant with minimal visual presence.
   ///
   /// Features no background or border by default, only showing on hover.
-  static const AbstractButtonStyle ghost =
+  static const ComponentThemeButtonStyle<GhostButtonTheme> ghost =
       ComponentThemeButtonStyle<GhostButtonTheme>(
     fallback: ButtonVariance(
       decoration: _buttonGhostDecoration,
@@ -2859,7 +2867,7 @@ class ButtonVariance implements AbstractButtonStyle {
   /// Link button variant resembling a text hyperlink.
   ///
   /// Features inline link styling with underline decoration.
-  static const AbstractButtonStyle link =
+  static const ComponentThemeButtonStyle<LinkButtonTheme> link =
       ComponentThemeButtonStyle<LinkButtonTheme>(
     fallback: ButtonVariance(
       decoration: _buttonLinkDecoration,
@@ -2874,7 +2882,7 @@ class ButtonVariance implements AbstractButtonStyle {
   /// Text button variant with only text content.
   ///
   /// Features minimal styling with no background or border decoration.
-  static const AbstractButtonStyle text =
+  static const ComponentThemeButtonStyle<TextButtonTheme> text =
       ComponentThemeButtonStyle<TextButtonTheme>(
     fallback: ButtonVariance(
       decoration: _buttonTextDecoration,
@@ -2889,7 +2897,7 @@ class ButtonVariance implements AbstractButtonStyle {
   /// Destructive button variant for delete/remove actions.
   ///
   /// Features warning colors (typically red) to indicate data-destructive actions.
-  static const AbstractButtonStyle destructive =
+  static const ComponentThemeButtonStyle<DestructiveButtonTheme> destructive =
       ComponentThemeButtonStyle<DestructiveButtonTheme>(
     fallback: ButtonVariance(
       decoration: _buttonDestructiveDecoration,
@@ -2964,7 +2972,7 @@ class ButtonVariance implements AbstractButtonStyle {
   /// Card button variant with elevated appearance.
   ///
   /// Features subtle shadows and borders creating a card-like elevated look.
-  static const AbstractButtonStyle card =
+  static const ComponentThemeButtonStyle<CardButtonTheme> card =
       ComponentThemeButtonStyle<CardButtonTheme>(
     fallback: ButtonVariance(
       decoration: _buttonCardDecoration,
@@ -3945,7 +3953,12 @@ IconThemeData _buttonStaticIconTheme(
 /// )
 /// ```
 // Backward compatibility
-class PrimaryButton extends StatelessWidget {
+class PrimaryButton extends StatelessWidget
+    implements Styleable<PrimaryButtonTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final PrimaryButtonTheme? theme;
+
   /// The widget displayed as the button's main content.
   final Widget child;
 
@@ -4035,6 +4048,7 @@ class PrimaryButton extends StatelessWidget {
 
   /// Creates a primary button with the specified properties.
   const PrimaryButton({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -4075,7 +4089,12 @@ class PrimaryButton extends StatelessWidget {
       leading: leading,
       trailing: trailing,
       alignment: alignment,
-      style: ButtonStyle.primary(size: size, density: density, shape: shape),
+      style: ButtonStyle(
+        variance: ButtonVariance.primary.withTheme(theme),
+        size: size,
+        density: density,
+        shape: shape,
+      ),
       focusNode: focusNode,
       disableTransition: disableTransition,
       onHover: onHover,
@@ -4105,7 +4124,12 @@ class PrimaryButton extends StatelessWidget {
 ///
 /// A simplified wrapper around [Button.secondary] with the same properties
 /// as [PrimaryButton] but using secondary button styling for supporting actions.
-class SecondaryButton extends StatelessWidget {
+class SecondaryButton extends StatelessWidget
+    implements Styleable<SecondaryButtonTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final SecondaryButtonTheme? theme;
+
   /// The widget to display as the button's content.
   final Widget child;
 
@@ -4195,6 +4219,7 @@ class SecondaryButton extends StatelessWidget {
 
   /// Creates a secondary button with the specified properties.
   const SecondaryButton({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -4235,7 +4260,12 @@ class SecondaryButton extends StatelessWidget {
       leading: leading,
       trailing: trailing,
       alignment: alignment,
-      style: ButtonStyle.secondary(size: size, density: density, shape: shape),
+      style: ButtonStyle(
+        variance: ButtonVariance.secondary.withTheme(theme),
+        size: size,
+        density: density,
+        shape: shape,
+      ),
       focusNode: focusNode,
       disableTransition: disableTransition,
       onHover: onHover,
@@ -4265,7 +4295,12 @@ class SecondaryButton extends StatelessWidget {
 ///
 /// A simplified wrapper around [Button.outline] with the same properties
 /// as [PrimaryButton] but using outline button styling with a visible border.
-class OutlineButton extends StatelessWidget {
+class OutlineButton extends StatelessWidget
+    implements Styleable<OutlineButtonTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final OutlineButtonTheme? theme;
+
   /// The widget to display as the button's content.
   final Widget child;
 
@@ -4355,6 +4390,7 @@ class OutlineButton extends StatelessWidget {
 
   /// Creates an outline button with the specified properties.
   const OutlineButton({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -4395,7 +4431,12 @@ class OutlineButton extends StatelessWidget {
       leading: leading,
       trailing: trailing,
       alignment: alignment,
-      style: ButtonStyle.outline(size: size, density: density, shape: shape),
+      style: ButtonStyle(
+        variance: ButtonVariance.outline.withTheme(theme),
+        size: size,
+        density: density,
+        shape: shape,
+      ),
       focusNode: focusNode,
       disableTransition: disableTransition,
       onHover: onHover,
@@ -4425,7 +4466,12 @@ class OutlineButton extends StatelessWidget {
 ///
 /// A simplified wrapper around [Button.ghost] with the same properties
 /// as [PrimaryButton] but using ghost button styling with minimal visual presence.
-class GhostButton extends StatelessWidget {
+class GhostButton extends StatelessWidget
+    implements Styleable<GhostButtonTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final GhostButtonTheme? theme;
+
   /// The widget to display as the button's content.
   final Widget child;
 
@@ -4515,6 +4561,7 @@ class GhostButton extends StatelessWidget {
 
   /// Creates a ghost button with the specified properties.
   const GhostButton({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -4555,7 +4602,12 @@ class GhostButton extends StatelessWidget {
       leading: leading,
       trailing: trailing,
       alignment: alignment,
-      style: ButtonStyle.ghost(size: size, density: density, shape: shape),
+      style: ButtonStyle(
+        variance: ButtonVariance.ghost.withTheme(theme),
+        size: size,
+        density: density,
+        shape: shape,
+      ),
       focusNode: focusNode,
       disableTransition: disableTransition,
       onHover: onHover,
@@ -4585,7 +4637,11 @@ class GhostButton extends StatelessWidget {
 ///
 /// A simplified wrapper around [Button.link] with the same properties
 /// as [PrimaryButton] but using link button styling that resembles a hyperlink.
-class LinkButton extends StatelessWidget {
+class LinkButton extends StatelessWidget implements Styleable<LinkButtonTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final LinkButtonTheme? theme;
+
   /// The widget to display as the button's content.
   final Widget child;
 
@@ -4675,6 +4731,7 @@ class LinkButton extends StatelessWidget {
 
   /// Creates a link button with the specified properties.
   const LinkButton({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -4715,7 +4772,12 @@ class LinkButton extends StatelessWidget {
       leading: leading,
       trailing: trailing,
       alignment: alignment,
-      style: ButtonStyle.link(size: size, density: density, shape: shape),
+      style: ButtonStyle(
+        variance: ButtonVariance.link.withTheme(theme),
+        size: size,
+        density: density,
+        shape: shape,
+      ),
       focusNode: focusNode,
       disableTransition: disableTransition,
       onHover: onHover,
@@ -4745,7 +4807,11 @@ class LinkButton extends StatelessWidget {
 ///
 /// A simplified wrapper around [Button.text] with the same properties
 /// as [PrimaryButton] but using text button styling with minimal styling.
-class TextButton extends StatelessWidget {
+class TextButton extends StatelessWidget implements Styleable<TextButtonTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final TextButtonTheme? theme;
+
   /// The widget to display as the button's content.
   final Widget child;
 
@@ -4835,6 +4901,7 @@ class TextButton extends StatelessWidget {
 
   /// Creates a text button with the specified properties.
   const TextButton({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -4875,7 +4942,12 @@ class TextButton extends StatelessWidget {
       leading: leading,
       trailing: trailing,
       alignment: alignment,
-      style: ButtonStyle.text(size: size, density: density, shape: shape),
+      style: ButtonStyle(
+        variance: ButtonVariance.text.withTheme(theme),
+        size: size,
+        density: density,
+        shape: shape,
+      ),
       focusNode: focusNode,
       disableTransition: disableTransition,
       child: child,
@@ -4887,7 +4959,12 @@ class TextButton extends StatelessWidget {
 ///
 /// A simplified wrapper around [Button.destructive] with the same properties
 /// as [PrimaryButton] but using destructive button styling for dangerous actions.
-class DestructiveButton extends StatelessWidget {
+class DestructiveButton extends StatelessWidget
+    implements Styleable<DestructiveButtonTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final DestructiveButtonTheme? theme;
+
   /// The widget to display as the button's content.
   final Widget child;
 
@@ -4977,6 +5054,7 @@ class DestructiveButton extends StatelessWidget {
 
   /// Creates a destructive button with the specified properties.
   const DestructiveButton({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -5017,8 +5095,12 @@ class DestructiveButton extends StatelessWidget {
       leading: leading,
       trailing: trailing,
       alignment: alignment,
-      style:
-          ButtonStyle.destructive(size: size, density: density, shape: shape),
+      style: ButtonStyle(
+        variance: ButtonVariance.destructive.withTheme(theme),
+        size: size,
+        density: density,
+        shape: shape,
+      ),
       focusNode: focusNode,
       disableTransition: disableTransition,
       onHover: onHover,
@@ -5235,7 +5317,11 @@ class TabButton extends StatelessWidget {
 ///   ),
 /// )
 /// ```
-class CardButton extends StatelessWidget {
+class CardButton extends StatelessWidget implements Styleable<CardButtonTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final CardButtonTheme? theme;
+
   /// The primary content displayed within the card button.
   ///
   /// Typically contains text, icons, or complex layouts that represent
@@ -5392,6 +5478,7 @@ class CardButton extends StatelessWidget {
   /// )
   /// ```
   const CardButton({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -5432,7 +5519,12 @@ class CardButton extends StatelessWidget {
       leading: leading,
       trailing: trailing,
       alignment: alignment,
-      style: ButtonStyle.card(size: size, density: density, shape: shape),
+      style: ButtonStyle(
+        variance: ButtonVariance.card.withTheme(theme),
+        size: size,
+        density: density,
+        shape: shape,
+      ),
       focusNode: focusNode,
       disableTransition: disableTransition,
       onHover: onHover,
@@ -6265,6 +6357,85 @@ class ButtonGroup extends StatelessWidget {
       }
     }
     return flex;
+  }
+}
+
+/// A flexible widget for use within a [ButtonGroup] that manages focus and paint order.
+///
+/// [ButtonGroupFlexible] is designed to be used as a child of [ButtonGroup] to allow
+/// buttons to flexibly expand while ensuring that the focused button is painted above its siblings.
+class ButtonGroupFlexible extends StatefulWidget {
+  /// The flex factor to determine how much space this widget should take relative to its siblings.
+  final int flex;
+
+  /// The fit property to determine how the child should be inscribed into the available space.
+  final FlexFit fit;
+
+  /// The child widget to be displayed within the flexible area.
+  final Widget child;
+
+  /// Creates a [ButtonGroupFlexible] widget with the specified flex and fit properties.
+  ///
+  /// Parameters:
+  /// - [flex] (int, default: 1): The flex factor for this widget.
+  /// - [fit] (FlexFit, default: FlexFit.loose): How the child should be inscribed into the available space.
+  /// - [child] (Widget, required): The widget to display within the flexible area.
+  const ButtonGroupFlexible({
+    super.key,
+    this.flex = 1,
+    this.fit = FlexFit.loose,
+    required this.child,
+  });
+
+  @override
+  State<ButtonGroupFlexible> createState() => _ButtonGroupFlexibleState();
+}
+
+class _ButtonGroupFlexibleState extends State<ButtonGroupFlexible> {
+  bool _focus = false;
+  @override
+  Widget build(BuildContext context) {
+    return Flexible(
+      fit: widget.fit,
+      flex: widget.flex,
+      paintOrder: _focus ? 1 : 0,
+      child: Focus(
+        onFocusChange: (focus) => setState(() => _focus = focus),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// A widget for use within a [ButtonGroup] that manages focus and paint order without flex behavior.
+///
+/// [ButtonGroupItem] is designed to be used as a child of [ButtonGroup] to allow buttons to maintain their intrinsic size while ensuring that the focused button is painted above its siblings.
+/// This is useful for buttons that should not expand but still need to be visually prominent when focused.
+class ButtonGroupItem extends StatefulWidget {
+  /// The child widget to be displayed within the button group item.
+  final Widget child;
+
+  /// Creates a [ButtonGroupItem] widget with the specified child.
+  ///
+  /// Parameters:
+  /// - [child] (Widget, required): The widget to display within the button group item.
+  const ButtonGroupItem({super.key, required this.child});
+
+  @override
+  State<ButtonGroupItem> createState() => _ButtonGroupItemState();
+}
+
+class _ButtonGroupItemState extends State<ButtonGroupItem> {
+  bool _focus = false;
+  @override
+  Widget build(BuildContext context) {
+    return PaintOrder(
+      paintOrder: _focus ? 1 : 0,
+      child: Focus(
+        onFocusChange: (focus) => setState(() => _focus = focus),
+        child: widget.child,
+      ),
+    );
   }
 }
 

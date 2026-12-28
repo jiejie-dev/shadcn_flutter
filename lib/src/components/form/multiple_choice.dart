@@ -332,7 +332,12 @@ class ControlledMultipleChoice<T> extends StatelessWidget
 ///   ),
 /// )
 /// ```
-class MultipleChoice<T> extends StatefulWidget {
+class MultipleChoice<T> extends StatefulWidget
+    implements Styleable<MultipleChoiceTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final MultipleChoiceTheme? theme;
+
   /// The child widget tree containing choice items.
   final Widget child;
 
@@ -357,6 +362,7 @@ class MultipleChoice<T> extends StatefulWidget {
   /// - [enabled] (`bool?`, optional): Whether choices are enabled.
   /// - [allowUnselect] (`bool?`, optional): Allow deselecting the current choice.
   const MultipleChoice({
+    this.theme,
     super.key,
     required this.child,
     this.value,
@@ -427,7 +433,8 @@ class _MultipleChoiceState<T> extends State<MultipleChoice<T>>
   }
 
   bool get _allowUnselect {
-    final theme = ComponentTheme.maybeOf<MultipleChoiceTheme>(context);
+    final theme =
+        widget.theme ?? ComponentTheme.maybeOf<MultipleChoiceTheme>(context);
     return widget.allowUnselect ?? theme?.allowUnselect ?? false;
   }
 }
@@ -454,7 +461,12 @@ class _MultipleChoiceState<T> extends State<MultipleChoice<T>>
 ///   ),
 /// )
 /// ```
-class MultipleAnswer<T> extends StatefulWidget {
+class MultipleAnswer<T> extends StatefulWidget
+    implements Styleable<MultipleChoiceTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final MultipleChoiceTheme? theme;
+
   /// The child widget tree containing choice items.
   final Widget child;
 
@@ -479,6 +491,7 @@ class MultipleAnswer<T> extends StatefulWidget {
   /// - [enabled] (`bool?`, optional): Whether choices are enabled.
   /// - [allowUnselect] (`bool?`, optional): Allow deselecting all choices.
   const MultipleAnswer({
+    this.theme,
     super.key,
     required this.child,
     this.value,
@@ -543,7 +556,8 @@ class _MultipleAnswerState<T> extends State<MultipleAnswer<T>>
   }
 
   bool get _allowUnselect {
-    final theme = ComponentTheme.maybeOf<MultipleChoiceTheme>(context);
+    final theme =
+        widget.theme ?? ComponentTheme.maybeOf<MultipleChoiceTheme>(context);
     return widget.allowUnselect ?? theme?.allowUnselect ?? true;
   }
 }

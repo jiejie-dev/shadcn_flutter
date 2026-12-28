@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'package:flutter/rendering.dart';
+
 import '../../../shadcn_flutter.dart';
 
 /// Immutable properties for divider appearance.
@@ -168,7 +170,12 @@ class DividerTheme extends ComponentThemeData {
 ///   ],
 /// );
 /// ```
-class Divider extends StatelessWidget implements PreferredSizeWidget {
+class Divider extends StatelessWidget
+    implements PreferredSizeWidget, Styleable<DividerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final DividerTheme? theme;
+
   /// The color of the divider line.
   final Color? color;
 
@@ -195,6 +202,7 @@ class Divider extends StatelessWidget implements PreferredSizeWidget {
 
   /// Creates a horizontal divider.
   const Divider({
+    this.theme,
     super.key,
     this.color,
     this.height,
@@ -212,7 +220,8 @@ class Divider extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<DividerTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<DividerTheme>(context);
     final textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
     final color = styleValue(
       widgetValue: this.color,
@@ -254,80 +263,39 @@ class Divider extends StatelessWidget implements PreferredSizeWidget {
       final clampedAlignmentValue =
           childAlignment.value.clamp(-1.0, 1.0);
       final leftRatio = (clampedAlignmentValue + 1) / 2;
-      final rightRatio = 1 - leftRatio;
-      final leftFlex = (leftRatio * 1000).round();
-      final rightFlex = (rightRatio * 1000).round();
-      return SizedBox(
-        width: double.infinity,
-        child: IntrinsicHeight(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (leftFlex > 0)
-                Expanded(
-                  flex: leftFlex,
-                  child: SizedBox(
-                    height: height,
-                    child: AnimatedValueBuilder(
-                        value: DividerProperties(
-                          color: color,
-                          thickness: thickness,
-                          indent: indent,
-                          endIndent: 0,
-                        ),
-                        duration: kDefaultDuration,
-                        lerp: DividerProperties.lerp,
-                        builder: (context, value, child) {
-                          return CustomPaint(
-                            painter: DividerPainter(
-                              color: value.color,
-                              thickness: value.thickness,
-                              indent: value.indent,
-                              endIndent: value.endIndent,
-                            ),
-                          );
-                        }),
-                  ),
-                )
-              else
-                const SizedBox.shrink(),
-              child!.muted().small().withPadding(padding: padding),
-              if (rightFlex > 0)
-                Expanded(
-                  flex: rightFlex,
-                  child: SizedBox(
-                    height: height,
-                    child: AnimatedValueBuilder(
-                        value: DividerProperties(
-                          color: color,
-                          thickness: thickness,
-                          indent: 0,
-                          endIndent: endIndent,
-                        ),
-                        duration: kDefaultDuration,
-                        lerp: DividerProperties.lerp,
-                        builder: (context, value, child) {
-                          return CustomPaint(
-                            painter: DividerPainter(
-                              color: value.color,
-                              thickness: value.thickness,
-                              indent: value.indent,
-                              endIndent: value.endIndent,
-                            ),
-                          );
-                        }),
-                  ),
-                )
-              else
-                const SizedBox.shrink(),
-            ],
+      Widget buildLine(double lineIndent, double lineEndIndent) {
+        return AnimatedValueBuilder(
+          value: DividerProperties(
+            color: color,
+            thickness: thickness,
+            indent: lineIndent,
+            endIndent: lineEndIndent,
           ),
-        ),
+          duration: kDefaultDuration,
+          lerp: DividerProperties.lerp,
+          builder: (context, value, child) {
+            return CustomPaint(
+              painter: DividerPainter(
+                color: value.color,
+                thickness: value.thickness,
+                indent: value.indent,
+                endIndent: value.endIndent,
+              ),
+            );
+          },
+        );
+      }
+
+      return _DividerWithChild(
+        leftRatio: leftRatio,
+        lineHeight: height,
+        leftLine: buildLine(indent, 0),
+        content: child!.muted().small().withPadding(padding: padding),
+        rightLine: buildLine(0, endIndent),
       );
     }
-    return SizedBox(
-      height: height,
-      width: double.infinity,
+    return _DividerLine(
+      lineHeight: height,
       child: AnimatedValueBuilder(
           value: DividerProperties(
             color: color,
@@ -348,6 +316,198 @@ class Divider extends StatelessWidget implements PreferredSizeWidget {
             );
           }),
     );
+  }
+}
+
+/// Lays out a single divider line, stretching it to fill the available
+/// width only when the incoming constraints are bounded. Forcing an
+/// infinite width inside an unbounded context (e.g. a [Column] nested in a
+/// horizontal [SingleChildScrollView]) throws a layout error, so this
+/// collapses to a zero-width line instead when unbounded, matching how
+/// Material's `Divider` needs an `IntrinsicWidth` ancestor to stretch there.
+class _DividerLine extends SingleChildRenderObjectWidget {
+  final double lineHeight;
+
+  const _DividerLine({required this.lineHeight, required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderDividerLine(lineHeight: lineHeight);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderDividerLine renderObject,
+  ) {
+    renderObject.lineHeight = lineHeight;
+  }
+}
+
+class _RenderDividerLine extends RenderBox
+    with RenderObjectWithChildMixin<RenderBox> {
+  _RenderDividerLine({required double lineHeight}) : _lineHeight = lineHeight;
+
+  double _lineHeight;
+
+  set lineHeight(double value) {
+    if (_lineHeight == value) return;
+    _lineHeight = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.hasBoundedWidth ? constraints.maxWidth : 0.0;
+    child?.layout(BoxConstraints.tightFor(width: width, height: _lineHeight));
+    size = constraints.constrain(Size(width, _lineHeight));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child != null) {
+      context.paintChild(child!, offset);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return child?.hitTest(result, position: position) ?? false;
+  }
+}
+
+/// Lays out a [Divider]'s optional [child] between two divider lines,
+/// splitting the remaining space to the left and right of it according to
+/// [leftRatio]. When the incoming width constraints are unbounded, the
+/// lines collapse to zero width instead of throwing, since there is no
+/// bounded space to split between them.
+class _DividerWithChild extends MultiChildRenderObjectWidget {
+  final double leftRatio;
+  final double lineHeight;
+
+  _DividerWithChild({
+    required this.leftRatio,
+    required this.lineHeight,
+    required Widget leftLine,
+    required Widget content,
+    required Widget rightLine,
+  }) : super(children: [leftLine, content, rightLine]);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderDividerWithChild(
+      leftRatio: leftRatio,
+      lineHeight: lineHeight,
+    );
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderDividerWithChild renderObject,
+  ) {
+    renderObject
+      ..leftRatio = leftRatio
+      ..lineHeight = lineHeight;
+  }
+}
+
+class _DividerParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderDividerWithChild extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _DividerParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _DividerParentData> {
+  _RenderDividerWithChild({
+    required double leftRatio,
+    required double lineHeight,
+  }) : _leftRatio = leftRatio,
+       _lineHeight = lineHeight;
+
+  double _leftRatio;
+
+  set leftRatio(double value) {
+    if (_leftRatio == value) return;
+    _leftRatio = value;
+    markNeedsLayout();
+  }
+
+  double _lineHeight;
+
+  set lineHeight(double value) {
+    if (_lineHeight == value) return;
+    _lineHeight = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _DividerParentData) {
+      child.parentData = _DividerParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final children = getChildrenAsList();
+    final leftLine = children[0];
+    final content = children[1];
+    final rightLine = children[2];
+
+    content.layout(
+      BoxConstraints(maxHeight: constraints.maxHeight),
+      parentUsesSize: true,
+    );
+
+    final bounded = constraints.hasBoundedWidth;
+    var leftWidth = 0.0;
+    var rightWidth = 0.0;
+    var totalWidth = content.size.width;
+    if (bounded) {
+      final remaining = (constraints.maxWidth - content.size.width).clamp(
+        0.0,
+        double.infinity,
+      );
+      leftWidth = remaining * _leftRatio;
+      rightWidth = remaining - leftWidth;
+      totalWidth = constraints.maxWidth;
+    }
+
+    leftLine.layout(
+      BoxConstraints.tightFor(width: leftWidth, height: _lineHeight),
+    );
+    rightLine.layout(
+      BoxConstraints.tightFor(width: rightWidth, height: _lineHeight),
+    );
+
+    final height = _lineHeight > content.size.height
+        ? _lineHeight
+        : content.size.height;
+
+    (leftLine.parentData! as _DividerParentData).offset = Offset(
+      0,
+      (height - _lineHeight) / 2,
+    );
+    (content.parentData! as _DividerParentData).offset = Offset(
+      leftWidth,
+      (height - content.size.height) / 2,
+    );
+    (rightLine.parentData! as _DividerParentData).offset = Offset(
+      leftWidth + content.size.width,
+      (height - _lineHeight) / 2,
+    );
+
+    size = constraints.constrain(Size(totalWidth, height));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return defaultHitTestChildren(result, position: position);
   }
 }
 
@@ -488,86 +648,46 @@ class VerticalDivider extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
-    final resolvedChildAlignment =
-        (childAlignment ?? AxisAlignment.center).resolve(textDirection);
+    final resolvedChildAlignment = (childAlignment ?? AxisAlignment.center)
+        .resolve(textDirection);
+    final lineWidth = width ?? 1;
     if (child != null) {
       final clampedAlignmentValue =
           resolvedChildAlignment.value.clamp(-1.0, 1.0);
       final topRatio = (clampedAlignmentValue + 1) / 2;
-      final bottomRatio = 1 - topRatio;
-      final topFlex = (topRatio * 1000).round();
-      final bottomFlex = (bottomRatio * 1000).round();
-      return SizedBox(
-        height: double.infinity,
-        child: IntrinsicWidth(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (topFlex > 0)
-                Expanded(
-                  flex: topFlex,
-                  child: SizedBox(
-                    width: width ?? 1,
-                    child: AnimatedValueBuilder(
-                        value: DividerProperties(
-                          color: color ?? theme.colorScheme.border,
-                          thickness: thickness ?? 1,
-                          indent: indent ?? 0,
-                          endIndent: 0,
-                        ),
-                        duration: kDefaultDuration,
-                        lerp: DividerProperties.lerp,
-                        builder: (context, value, child) {
-                          return CustomPaint(
-                            painter: VerticalDividerPainter(
-                              color: value.color,
-                              thickness: value.thickness,
-                              indent: value.indent,
-                              endIndent: value.endIndent,
-                            ),
-                          );
-                        }),
-                  ),
-                )
-              else
-                const SizedBox.shrink(),
-              child!.muted().small().withPadding(padding: padding),
-              if (bottomFlex > 0)
-                Expanded(
-                  flex: bottomFlex,
-                  child: SizedBox(
-                    width: width ?? 1,
-                    child: AnimatedValueBuilder(
-                        value: DividerProperties(
-                          color: color ?? theme.colorScheme.border,
-                          thickness: thickness ?? 1,
-                          indent: 0,
-                          endIndent: endIndent ?? 0,
-                        ),
-                        duration: kDefaultDuration,
-                        lerp: DividerProperties.lerp,
-                        builder: (context, value, child) {
-                          return CustomPaint(
-                            painter: VerticalDividerPainter(
-                              color: value.color,
-                              thickness: value.thickness,
-                              indent: value.indent,
-                              endIndent: value.endIndent,
-                            ),
-                          );
-                        }),
-                  ),
-                )
-              else
-                const SizedBox.shrink(),
-            ],
+      Widget buildLine(double lineIndent, double lineEndIndent) {
+        return AnimatedValueBuilder(
+          value: DividerProperties(
+            color: color ?? theme.colorScheme.border,
+            thickness: thickness ?? 1,
+            indent: lineIndent,
+            endIndent: lineEndIndent,
           ),
-        ),
+          duration: kDefaultDuration,
+          lerp: DividerProperties.lerp,
+          builder: (context, value, child) {
+            return CustomPaint(
+              painter: VerticalDividerPainter(
+                color: value.color,
+                thickness: value.thickness,
+                indent: value.indent,
+                endIndent: value.endIndent,
+              ),
+            );
+          },
+        );
+      }
+
+      return _VerticalDividerWithChild(
+        topRatio: topRatio,
+        lineWidth: lineWidth,
+        topLine: buildLine(indent ?? 0, 0),
+        content: child!.muted().small().withPadding(padding: padding),
+        bottomLine: buildLine(0, endIndent ?? 0),
       );
     }
-    return SizedBox(
-      width: width ?? 1,
-      height: double.infinity,
+    return _VerticalDividerLine(
+      lineWidth: lineWidth,
       child: AnimatedValueBuilder(
           value: DividerProperties(
             color: color ?? theme.colorScheme.border,
@@ -588,5 +708,201 @@ class VerticalDivider extends StatelessWidget implements PreferredSizeWidget {
             );
           }),
     );
+  }
+}
+
+/// Lays out a single divider line, stretching it to fill the available
+/// height only when the incoming constraints are bounded. Forcing an
+/// infinite height inside an unbounded context (e.g. a [Row] nested in a
+/// [SingleChildScrollView]) throws a layout error, so this collapses to a
+/// zero-height line instead when unbounded, matching how Material's
+/// `VerticalDivider` needs an `IntrinsicHeight` ancestor to stretch there.
+class _VerticalDividerLine extends SingleChildRenderObjectWidget {
+  final double lineWidth;
+
+  const _VerticalDividerLine({
+    required this.lineWidth,
+    required Widget super.child,
+  });
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderVerticalDividerLine(lineWidth: lineWidth);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderVerticalDividerLine renderObject,
+  ) {
+    renderObject.lineWidth = lineWidth;
+  }
+}
+
+class _RenderVerticalDividerLine extends RenderBox
+    with RenderObjectWithChildMixin<RenderBox> {
+  _RenderVerticalDividerLine({required double lineWidth})
+    : _lineWidth = lineWidth;
+
+  double _lineWidth;
+
+  set lineWidth(double value) {
+    if (_lineWidth == value) return;
+    _lineWidth = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final height = constraints.hasBoundedHeight ? constraints.maxHeight : 0.0;
+    child?.layout(BoxConstraints.tightFor(width: _lineWidth, height: height));
+    size = constraints.constrain(Size(_lineWidth, height));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child != null) {
+      context.paintChild(child!, offset);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return child?.hitTest(result, position: position) ?? false;
+  }
+}
+
+/// Lays out a [VerticalDivider]'s optional [child] between two divider
+/// lines, splitting the remaining space above and below it according to
+/// [topRatio]. When the incoming height constraints are unbounded, the
+/// lines collapse to zero height instead of throwing, since there is no
+/// bounded space to split between them.
+class _VerticalDividerWithChild extends MultiChildRenderObjectWidget {
+  final double topRatio;
+  final double lineWidth;
+
+  _VerticalDividerWithChild({
+    required this.topRatio,
+    required this.lineWidth,
+    required Widget topLine,
+    required Widget content,
+    required Widget bottomLine,
+  }) : super(children: [topLine, content, bottomLine]);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderVerticalDividerWithChild(
+      topRatio: topRatio,
+      lineWidth: lineWidth,
+    );
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderVerticalDividerWithChild renderObject,
+  ) {
+    renderObject
+      ..topRatio = topRatio
+      ..lineWidth = lineWidth;
+  }
+}
+
+class _VerticalDividerParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderVerticalDividerWithChild extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _VerticalDividerParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _VerticalDividerParentData> {
+  _RenderVerticalDividerWithChild({
+    required double topRatio,
+    required double lineWidth,
+  }) : _topRatio = topRatio,
+       _lineWidth = lineWidth;
+
+  double _topRatio;
+
+  set topRatio(double value) {
+    if (_topRatio == value) return;
+    _topRatio = value;
+    markNeedsLayout();
+  }
+
+  double _lineWidth;
+
+  set lineWidth(double value) {
+    if (_lineWidth == value) return;
+    _lineWidth = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _VerticalDividerParentData) {
+      child.parentData = _VerticalDividerParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final children = getChildrenAsList();
+    final topLine = children[0];
+    final content = children[1];
+    final bottomLine = children[2];
+
+    content.layout(
+      BoxConstraints(maxWidth: constraints.maxWidth),
+      parentUsesSize: true,
+    );
+
+    final bounded = constraints.hasBoundedHeight;
+    var topHeight = 0.0;
+    var bottomHeight = 0.0;
+    var totalHeight = content.size.height;
+    if (bounded) {
+      final remaining = (constraints.maxHeight - content.size.height).clamp(
+        0.0,
+        double.infinity,
+      );
+      topHeight = remaining * _topRatio;
+      bottomHeight = remaining - topHeight;
+      totalHeight = constraints.maxHeight;
+    }
+
+    topLine.layout(
+      BoxConstraints.tightFor(width: _lineWidth, height: topHeight),
+    );
+    bottomLine.layout(
+      BoxConstraints.tightFor(width: _lineWidth, height: bottomHeight),
+    );
+
+    final width = _lineWidth > content.size.width
+        ? _lineWidth
+        : content.size.width;
+
+    (topLine.parentData! as _VerticalDividerParentData).offset = Offset(
+      (width - _lineWidth) / 2,
+      0,
+    );
+    (content.parentData! as _VerticalDividerParentData).offset = Offset(
+      (width - content.size.width) / 2,
+      topHeight,
+    );
+    (bottomLine.parentData! as _VerticalDividerParentData).offset = Offset(
+      (width - _lineWidth) / 2,
+      topHeight + content.size.height,
+    );
+
+    size = constraints.constrain(Size(width, totalHeight));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return defaultHitTestChildren(result, position: position);
   }
 }

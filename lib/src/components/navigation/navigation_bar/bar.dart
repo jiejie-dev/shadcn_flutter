@@ -21,12 +21,19 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 /// - **Bar**: Standard horizontal or vertical bar with items arranged linearly.
 /// - **Rail**: Compact sidebar-style navigation typically used on screen edges.
 /// - **Sidebar**: Full-featured expandable sidebar for complex navigation hierarchies.
-class NavigationBar extends StatefulWidget {
+class NavigationBar extends StatefulWidget
+    implements Styleable<NavigationBarTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final NavigationBarTheme? theme;
+
   /// The list of navigation items, dividers, or gaps to display.
   final List<Widget> children;
 
   /// The alignment of items within the navigation bar.
-  final NavigationBarAlignment alignment;
+  NavigationBarAlignment get alignment =>
+      _alignment ?? NavigationBarAlignment.start;
+  final NavigationBarAlignment? _alignment;
 
   /// The layout orientation of the navigation bar.
   ///
@@ -34,13 +41,17 @@ class NavigationBar extends StatefulWidget {
   final Axis? direction;
 
   /// When labels should be displayed for the items.
-  final NavigationLabelType labelType;
+  NavigationLabelType get labelType => _labelType ?? NavigationLabelType.all;
+  final NavigationLabelType? _labelType;
 
   /// The relative position of labels to their corresponding icons.
-  final NavigationLabelPosition labelPosition;
+  NavigationLabelPosition get labelPosition =>
+      _labelPosition ?? NavigationLabelPosition.bottom;
+  final NavigationLabelPosition? _labelPosition;
 
   /// The size variant for label text.
-  final NavigationLabelSize labelSize;
+  NavigationLabelSize get labelSize => _labelSize ?? NavigationLabelSize.small;
+  final NavigationLabelSize? _labelSize;
 
   /// The background color of the navigation bar.
   final Color? backgroundColor;
@@ -80,13 +91,14 @@ class NavigationBar extends StatefulWidget {
 
   /// Creates a [NavigationBar] with the specified configuration.
   const NavigationBar({
+    this.theme,
     super.key,
     required this.children,
-    this.alignment = NavigationBarAlignment.start,
+    NavigationBarAlignment? alignment,
     this.direction,
-    this.labelType = NavigationLabelType.all,
-    this.labelPosition = NavigationLabelPosition.bottom,
-    this.labelSize = NavigationLabelSize.small,
+    NavigationLabelType? labelType,
+    NavigationLabelPosition? labelPosition,
+    NavigationLabelSize? labelSize,
     this.backgroundColor,
     this.padding,
     this.surfaceOpacity,
@@ -99,7 +111,10 @@ class NavigationBar extends StatefulWidget {
     this.expandedSize,
     this.collapsedSize,
     this.spacing,
-  });
+  }) : _alignment = alignment,
+       _labelType = labelType,
+       _labelPosition = labelPosition,
+       _labelSize = labelSize;
 
   @override
   State<NavigationBar> createState() => _NavigationBarState();
@@ -114,28 +129,35 @@ class _NavigationBarState extends State<NavigationBar> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final direction = widget.direction ?? Axis.horizontal;
-    final backgroundColor = widget.backgroundColor ??
+    final local =
+        widget.theme ?? ComponentTheme.maybeOf<NavigationBarTheme>(context);
+    final direction = widget.direction ?? local?.direction ?? Axis.horizontal;
+    final backgroundColor =
+        widget.backgroundColor ??
+        local?.backgroundColor ??
         theme.colorScheme.background.scaleAlpha(widget.surfaceOpacity ?? 1);
     final densityGap = theme.density.baseGap * scaling;
     final densityContentPadding = theme.density.baseContentPadding * scaling;
-    final resolvedPadding = (widget.padding ??
-            EdgeInsets.symmetric(
-              horizontal: direction == Axis.horizontal
-                  ? densityContentPadding
-                  : densityGap,
-              vertical: direction == Axis.vertical
-                  ? densityContentPadding
-                  : densityGap,
-            ))
-        .resolve(Directionality.of(context));
+    final resolvedPadding =
+        (widget.padding ??
+                local?.padding ??
+                EdgeInsets.symmetric(
+                  horizontal: direction == Axis.horizontal
+                      ? densityContentPadding
+                      : densityGap,
+                  vertical: direction == Axis.vertical
+                      ? densityContentPadding
+                      : densityGap,
+                ))
+            .resolve(Directionality.of(context));
 
-    final labelType = widget.labelType;
-    final labelPosition = widget.labelPosition;
-    final labelSize = widget.labelSize;
-    final spacing = widget.spacing ?? densityGap;
+    final labelType = widget._labelType ?? local?.labelType ?? widget.labelType;
+    final labelPosition =
+        widget._labelPosition ?? local?.labelPosition ?? widget.labelPosition;
+    final labelSize = widget._labelSize ?? local?.labelSize ?? widget.labelSize;
+    final spacing = widget.spacing ?? local?.spacing ?? densityGap;
     final expanded = widget.expanded;
-    final alignment = widget.alignment;
+    final alignment = widget._alignment ?? local?.alignment ?? widget.alignment;
 
     Widget bar = RepaintBoundary(
       child: SurfaceBlur(
@@ -196,7 +218,9 @@ class _NavigationBarState extends State<NavigationBar> {
   }
 
   Widget _wrapIntrinsic(Widget child) {
-    final direction = widget.direction ?? Axis.horizontal;
+    final local =
+        widget.theme ?? ComponentTheme.maybeOf<NavigationBarTheme>(context);
+    final direction = widget.direction ?? local?.direction ?? Axis.horizontal;
     if (direction == Axis.horizontal) {
       return IntrinsicHeight(child: child);
     }

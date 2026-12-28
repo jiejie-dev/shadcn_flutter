@@ -178,7 +178,12 @@ class CodeSnippetTheme extends ComponentThemeData {
 ///   ],
 /// );
 /// ```
-class CodeSnippet extends StatefulWidget {
+class CodeSnippet extends StatefulWidget
+    implements Styleable<CodeSnippetTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final CodeSnippetTheme? theme;
+
   /// Optional constraints for the code display area.
   ///
   /// Type: `BoxConstraints?`. Controls the maximum/minimum size of the
@@ -214,6 +219,7 @@ class CodeSnippet extends StatefulWidget {
   /// );
   /// ```
   const CodeSnippet({
+    this.theme,
     super.key,
     this.constraints,
     this.actions = const [],
@@ -291,7 +297,8 @@ class _CodeSnippetState extends State<CodeSnippet> {
     final densityGap = theme.density.baseGap * theme.scaling;
     final densityContentPadding =
         theme.density.baseContentPadding * theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<CodeSnippetTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<CodeSnippetTheme>(context);
     final backgroundColor = styleValue(
       themeValue: compTheme?.backgroundColor,
       defaultValue: theme.colorScheme.card,

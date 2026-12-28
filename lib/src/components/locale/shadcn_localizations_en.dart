@@ -21,39 +21,29 @@ class ShadcnLocalizationsEn extends ShadcnLocalizations {
   String get invalidURL => 'Invalid URL';
 
   @override
-  String formLessThan(double value) {
-    final intl.NumberFormat valueNumberFormat =
-        intl.NumberFormat.decimalPattern(localeName);
-    final String valueString = valueNumberFormat.format(value);
-
-    return 'Must be less than $valueString';
+  String formLessThan(Object value) {
+    return 'Must be less than $value';
   }
 
   @override
-  String formGreaterThan(double value) {
-    final intl.NumberFormat valueNumberFormat =
-        intl.NumberFormat.decimalPattern(localeName);
-    final String valueString = valueNumberFormat.format(value);
-
-    return 'Must be greater than $valueString';
+  String formGreaterThan(Object value) {
+    return 'Must be greater than $value';
   }
 
   @override
-  String formLessThanOrEqualTo(double value) {
-    final intl.NumberFormat valueNumberFormat =
-        intl.NumberFormat.decimalPattern(localeName);
-    final String valueString = valueNumberFormat.format(value);
-
-    return 'Must be less than or equal to $valueString';
+  String formLessThanOrEqualTo(Object value) {
+    return 'Must be less than or equal to $value';
   }
 
   @override
-  String formGreaterThanOrEqualTo(double value) {
-    final intl.NumberFormat valueNumberFormat =
-        intl.NumberFormat.decimalPattern(localeName);
-    final String valueString = valueNumberFormat.format(value);
+  String get formPhoneNumberInvalid => 'Phone number is invalid';
 
-    return 'Must be greater than or equal to $valueString';
+  @override
+  String get formPhoneNumberEmpty => 'Phone number is required';
+
+  @override
+  String formGreaterThanOrEqualTo(Object value) {
+    return 'Must be greater than or equal to $value';
   }
 
   @override
@@ -68,6 +58,11 @@ class ShadcnLocalizationsEn extends ShadcnLocalizations {
     final String maxString = maxNumberFormat.format(max);
 
     return 'Must be between $minString and $maxString (inclusive)';
+  }
+
+  @override
+  String formEqualTo(Object value) {
+    return 'Must be equal to $value';
   }
 
   @override
@@ -267,6 +262,9 @@ class ShadcnLocalizationsEn extends ShadcnLocalizations {
 
   @override
   String get menuSelectAll => 'Select All';
+
+  @override
+  String get noSpellCheckReplacements => 'No Replacements Found';
 
   @override
   String get menuUndo => 'Undo';

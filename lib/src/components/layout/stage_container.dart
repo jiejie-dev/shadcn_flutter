@@ -187,7 +187,12 @@ class StageContainerTheme extends ComponentThemeData {
 ///   },
 /// )
 /// ```
-class StageContainer extends StatelessWidget {
+class StageContainer extends StatelessWidget
+    implements Styleable<StageContainerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final StageContainerTheme? theme;
+
   /// The breakpoint strategy for determining container width.
   ///
   /// Defaults to [StageBreakpoint.defaultBreakpoints].
@@ -205,6 +210,7 @@ class StageContainer extends StatelessWidget {
 
   /// Creates a [StageContainer].
   const StageContainer({
+    this.theme,
     super.key,
     this.breakpoint = StageBreakpoint.defaultBreakpoints,
     required this.builder,
@@ -213,7 +219,8 @@ class StageContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<StageContainerTheme>(context);
+    final compTheme =
+        theme ?? ComponentTheme.maybeOf<StageContainerTheme>(context);
     final StageBreakpoint breakpoint = compTheme?.breakpoint ?? this.breakpoint;
     final EdgeInsets padding = styleValue(
       defaultValue: this.padding,

@@ -269,7 +269,11 @@ class ControlledTimePicker extends StatelessWidget
 ///
 /// Provides time selection interface with hours, minutes, and optional
 /// seconds in either popover or dialog mode.
-class TimePicker extends StatelessWidget {
+class TimePicker extends StatelessWidget implements Styleable<TimePickerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final TimePickerTheme? theme;
+
   /// Optional padding density for the trigger. Does not change the editor.
   final ButtonDensity? density;
 
@@ -308,6 +312,7 @@ class TimePicker extends StatelessWidget {
 
   /// Creates a time picker.
   const TimePicker({
+    this.theme,
     super.key,
     required this.value,
     this.density,
@@ -326,8 +331,9 @@ class TimePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     ShadcnLocalizations localizations = ShadcnLocalizations.of(context);
-    final compTheme = ComponentTheme.maybeOf<TimePickerTheme>(context);
-    bool use24HourFormat = this.use24HourFormat ??
+    final compTheme = theme ?? ComponentTheme.maybeOf<TimePickerTheme>(context);
+    bool use24HourFormat =
+        this.use24HourFormat ??
         compTheme?.use24HourFormat ??
         MediaQuery.of(context).alwaysUse24HourFormat;
     final bool showSeconds = compTheme?.showSeconds ?? this.showSeconds;

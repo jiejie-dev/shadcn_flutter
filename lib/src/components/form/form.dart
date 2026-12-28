@@ -368,7 +368,10 @@ class ConditionalValidator<T> extends Validator<T> {
 
   @override
   operator ==(Object other) {
-    return other is ConditionalValidator &&
+    // Must be the closed type: reading a T-typed member off the raw type
+    // forces a downcast to the `dynamic` instantiation, which a function
+    // taking T? does not satisfy, and comparing two validators would throw.
+    return other is ConditionalValidator<T> &&
         other.predicate == predicate &&
         other.message == message;
   }
@@ -477,7 +480,7 @@ class NotValidator<T> extends Validator<T> {
 
   @override
   operator ==(Object other) {
-    return other is NotValidator &&
+    return other is NotValidator<T> &&
         other.validator == validator &&
         other.message == message;
   }
@@ -553,7 +556,7 @@ class OrValidator<T> extends Validator<T> {
 
   @override
   operator ==(Object other) {
-    return other is OrValidator && listEquals(other.validators, validators);
+    return other is OrValidator<T> && listEquals(other.validators, validators);
   }
 
   @override
@@ -778,7 +781,7 @@ class CompareWith<T extends Comparable<T>> extends Validator<T> {
   @override
   FutureOr<ValidationResult?> validate(
       BuildContext context, T? value, FormValidationMode state) {
-    var localizations = Localizations.of(context, ShadcnLocalizations);
+    final localizations = ShadcnLocalizations.of(context);
     var otherValue = context.getFormValue(key);
     if (otherValue == null) {
       return InvalidResult(message ?? localizations.invalidValue, state: state);
@@ -1330,40 +1333,40 @@ class CompareTo<T extends Comparable<T>> extends Validator<T> {
   @override
   FutureOr<ValidationResult?> validate(
       BuildContext context, T? value, FormValidationMode state) {
-    var localizations = Localizations.of(context, ShadcnLocalizations);
+    final localizations = ShadcnLocalizations.of(context);
     var compare = _compare(value, this.value);
     switch (type) {
       case CompareType.greater:
         if (compare <= 0) {
           return InvalidResult(
-              message ?? localizations.formGreaterThan(this.value),
+              message ?? localizations.formGreaterThan(this.value ?? 'null'),
               state: state);
         }
         break;
       case CompareType.greaterOrEqual:
         if (compare < 0) {
           return InvalidResult(
-              message ?? localizations.formGreaterThanOrEqualTo(this.value),
+              message ?? localizations.formGreaterThanOrEqualTo(this.value ?? 'null'),
               state: state);
         }
         break;
       case CompareType.less:
         if (compare >= 0) {
           return InvalidResult(
-              message ?? localizations.formLessThan(this.value),
+              message ?? localizations.formLessThan(this.value ?? 'null'),
               state: state);
         }
         break;
       case CompareType.lessOrEqual:
         if (compare > 0) {
           return InvalidResult(
-              message ?? localizations.formLessThanOrEqualTo(this.value),
+              message ?? localizations.formLessThanOrEqualTo(this.value ?? 'null'),
               state: state);
         }
         break;
       case CompareType.equal:
         if (compare != 0) {
-          return InvalidResult(message ?? localizations.formEqualTo(this.value),
+          return InvalidResult(message ?? localizations.formEqualTo(this.value ?? 'null'),
               state: state);
         }
         break;
@@ -1451,7 +1454,7 @@ class CompositeValidator<T> extends Validator<T> {
 
   @override
   bool operator ==(Object other) {
-    return other is CompositeValidator &&
+    return other is CompositeValidator<T> &&
         listEquals(other.validators, validators);
   }
 
@@ -1554,6 +1557,12 @@ class FormValidityNotification extends Notification {
 
   /// Creates a [FormValidityNotification] with old and new validity states.
   const FormValidityNotification(this.newValidity, this.oldValidity);
+}
+
+/// Identifies a field whose value type is selected at runtime.
+class DynamicFormKey extends FormKey<Object?> {
+  /// Creates a key that accepts any field type.
+  const DynamicFormKey(super.key);
 }
 
 /// A key that uniquely identifies a form field and its type.
@@ -1827,7 +1836,7 @@ class FormEntryState extends State<FormEntry> with FormFieldHandle {
 
   @override
   FutureOr<ValidationResult?> reportNewFormValue<T>(T? value) {
-    bool isSameType = widget.key.type == T;
+    bool isSameType = widget.key is DynamicFormKey || widget.key.type == T;
     if (!isSameType) {
       var parentLookup = Data.maybeFind<FormFieldHandle>(context);
       assert(parentLookup != this, 'FormEntry cannot be its own parent');
@@ -1844,7 +1853,12 @@ class FormEntryState extends State<FormEntry> with FormFieldHandle {
   @override
   FutureOr<ValidationResult?> revalidate() {
     return _controller?.attach(
-        context, this, _cachedValue, widget.validator, true);
+      context,
+      this,
+      _cachedValue?.value,
+      widget.validator,
+      true,
+    );
   }
 }
 
@@ -2677,6 +2691,9 @@ extension FormExtension on BuildContext {
         }
         return _chainedSubmitForm(values, errors, iterator);
       });
+    }
+    if (value != null) {
+      errors[entry.key] = value;
     }
     return _chainedSubmitForm(values, errors, iterator);
   }

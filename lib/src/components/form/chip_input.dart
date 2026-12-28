@@ -505,7 +505,12 @@ typedef ChipSubmissionCallback<T> = T? Function(String chipText);
 ///
 /// Allows users to create chip tokens within a text field, useful for
 /// tags, email recipients, or any multi-item input scenario.
-class ChipInput<T> extends TextInputStatefulWidget {
+class ChipInput<T> extends TextInputStatefulWidget
+    implements Styleable<ChipInputTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ChipInputTheme? theme;
+
   /// Checks if a code unit represents a chip character.
   static bool isChipUnicode(int codeUnit) {
     return codeUnit >= ChipEditingController._chipStart &&
@@ -539,6 +544,7 @@ class ChipInput<T> extends TextInputStatefulWidget {
 
   /// Creates a chip input widget.
   const ChipInput({
+    this.theme,
     super.key,
     super.groupId,
     ChipEditingController<T>? super.controller,
@@ -641,7 +647,8 @@ class ChipInputState<T> extends State<ChipInput<T>>
   }
 
   bool get _useChips {
-    final compTheme = ComponentTheme.maybeOf<ChipInputTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<ChipInputTheme>(context);
     return styleValue<bool>(
       widgetValue: widget.useChips,
       themeValue: compTheme?.useChips,

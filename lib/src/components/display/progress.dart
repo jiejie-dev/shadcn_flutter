@@ -117,7 +117,11 @@ class ProgressTheme extends ComponentThemeData {
 ///   backgroundColor: Colors.grey.shade300,
 /// );
 /// ```
-class Progress extends StatelessWidget {
+class Progress extends StatelessWidget implements Styleable<ProgressTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ProgressTheme? theme;
+
   /// The current progress value within the specified range.
   ///
   /// Type: `double?`. If null, displays indeterminate progress animation.
@@ -194,6 +198,7 @@ class Progress extends StatelessWidget {
   /// );
   /// ```
   const Progress({
+    this.theme,
     super.key,
     this.progress,
     this.min = 0.0,
@@ -207,7 +212,8 @@ class Progress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<ProgressTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<ProgressTheme>(context);
     return LinearProgressIndicator(
       value: normalizedValue,
       backgroundColor: styleValue(

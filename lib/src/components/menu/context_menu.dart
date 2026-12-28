@@ -587,7 +587,12 @@ class ContextMenuOverlayController {
 ///   child: Container(child: Text('Right-click me')),
 /// )
 /// ```
-class ContextMenu extends StatefulWidget {
+class ContextMenu extends StatefulWidget
+    implements Styleable<ContextMenuTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ContextMenuTheme? theme;
+
   /// The child widget that triggers the context menu.
   final Widget child;
 
@@ -616,14 +621,16 @@ class ContextMenu extends StatefulWidget {
   /// - [behavior] (`HitTestBehavior`, optional): Hit test behavior.
   /// - [direction] (`Axis`, optional): Menu layout direction.
   /// - [enabled] (`bool`, optional): Whether menu is enabled.
-  const ContextMenu(
-      {super.key,
-      required this.child,
-      required this.items,
-      this.behavior = HitTestBehavior.translucent,
-      this.direction = Axis.vertical,
-      this.enabled = true,
-      this.controller});
+  const ContextMenu({
+    super.key,
+    this.theme,
+    required this.child,
+    required this.items,
+    this.behavior = HitTestBehavior.translucent,
+    this.direction = Axis.vertical,
+    this.enabled = true,
+    this.controller,
+  });
 
   @override
   State<ContextMenu> createState() => _ContextMenuState();
@@ -665,13 +672,25 @@ class _ContextMenuState extends State<ContextMenu> {
       onSecondaryTapDown: !widget.enabled
           ? null
           : (details) {
-              _showContextMenu(context, details.globalPosition, _children,
-                  widget.direction, widget.controller);
+              _showContextMenu(
+                context,
+                details.globalPosition,
+                _children,
+                widget.direction,
+                widget.controller,
+                widget.theme,
+              );
             },
       onLongPressStart: enableLongPress && widget.enabled
           ? (details) {
-              _showContextMenu(context, details.globalPosition, _children,
-                  widget.direction, widget.controller);
+              _showContextMenu(
+                context,
+                details.globalPosition,
+                _children,
+                widget.direction,
+                widget.controller,
+                widget.theme,
+              );
             }
           : null,
       child: widget.child,
@@ -685,6 +704,7 @@ Future<void> _showContextMenu(
   ValueListenable<List<MenuItem>> children,
   Axis direction,
   ContextMenuOverlayController? controller,
+  ContextMenuTheme? localTheme,
 ) async {
   controller?.close();
   final key = GlobalKey<OverlayHandlerStateMixin>();
@@ -711,7 +731,9 @@ Future<void> _showContextMenu(
         builder: (context, child) {
           bool isSheetOverlay = SheetOverlayHandler.isSheetOverlay(context);
           return ComponentTheme(
-            data: ComponentTheme.maybeOf<ContextMenuTheme>(context) ??
+            data:
+                localTheme ??
+                ComponentTheme.maybeOf<ContextMenuTheme>(context) ??
                 const ContextMenuTheme(),
             child: MenuGroup(
               itemPadding: isSheetOverlay
@@ -724,9 +746,9 @@ Future<void> _showContextMenu(
                 closeOverlay(context);
               },
               builder: (context, children) {
-                final compTheme = ComponentTheme.maybeOf<ContextMenuTheme>(
-                  context,
-                );
+                final compTheme =
+                    localTheme ??
+                    ComponentTheme.maybeOf<ContextMenuTheme>(context);
                 return MenuPopup(
                   surfaceOpacity: compTheme?.surfaceOpacity,
                   surfaceBlur: compTheme?.surfaceBlur,
@@ -752,7 +774,12 @@ Future<void> _showContextMenu(
 ///
 /// Displays the actual menu content in an overlay with positioning and theming.
 /// Typically used internally by [ContextMenu].
-class ContextMenuPopup extends StatelessWidget {
+class ContextMenuPopup extends StatelessWidget
+    implements Styleable<ContextMenuTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ContextMenuTheme? theme;
+
   /// Build context for anchoring the popup.
   final BuildContext anchorContext;
 
@@ -785,6 +812,7 @@ class ContextMenuPopup extends StatelessWidget {
   /// - [onTickFollow] (`ValueChanged<PopoverOverlayWidgetState>?`, optional): Follow callback.
   /// - [anchorSize] (`Size?`, optional): Anchor size.
   const ContextMenuPopup({
+    this.theme,
     super.key,
     required this.anchorContext,
     required this.position,
@@ -816,7 +844,9 @@ class ContextMenuPopup extends StatelessWidget {
             final densityContentPadding =
                 theme.density.baseContentPadding * theme.scaling;
             return ComponentTheme(
-              data: ComponentTheme.maybeOf<ContextMenuTheme>(context) ??
+              data:
+                  this.theme ??
+                  ComponentTheme.maybeOf<ContextMenuTheme>(context) ??
                   const ContextMenuTheme(),
               child: MenuGroup(
                 direction: direction,
@@ -827,6 +857,7 @@ class ContextMenuPopup extends StatelessWidget {
                     : EdgeInsets.zero,
                 builder: (context, children) {
                   final compTheme =
+                      this.theme ??
                       ComponentTheme.maybeOf<ContextMenuTheme>(context);
                   return MenuPopup(
                     surfaceOpacity: compTheme?.surfaceOpacity,

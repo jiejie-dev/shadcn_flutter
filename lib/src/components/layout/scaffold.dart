@@ -136,7 +136,11 @@ class ScaffoldTheme extends ComponentThemeData {
 ///   showLoadingSparks: true,
 /// );
 /// ```
-class Scaffold extends StatefulWidget {
+class Scaffold extends StatefulWidget implements Styleable<ScaffoldTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ScaffoldTheme? theme;
+
   /// Header widgets displayed at the top of the scaffold.
   final List<Widget> headers;
 
@@ -175,6 +179,7 @@ class Scaffold extends StatefulWidget {
 
   /// Creates a [Scaffold].
   const Scaffold({
+    this.theme,
     super.key,
     required this.child,
     this.headers = const [],
@@ -228,7 +233,8 @@ class ScaffoldState extends State<Scaffold> {
   ///
   /// Returns: Widget tree for the header.
   Widget buildHeader(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<ScaffoldTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<ScaffoldTheme>(context);
     return RepaintBoundary(
       child: Container(
         color: widget.headerBackgroundColor ?? compTheme?.headerBackgroundColor,
@@ -316,7 +322,8 @@ class ScaffoldState extends State<Scaffold> {
   ///
   /// Returns: Widget tree for the footer.
   Widget buildFooter(BuildContext context, EdgeInsets viewInsets) {
-    final compTheme = ComponentTheme.maybeOf<ScaffoldTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<ScaffoldTheme>(context);
     return Offstage(
       offstage: viewInsets.bottom > 0,
       child: RepaintBoundary(
@@ -344,7 +351,8 @@ class ScaffoldState extends State<Scaffold> {
 
   Widget _buildContent(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<ScaffoldTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<ScaffoldTheme>(context);
     final viewInsets = MediaQuery.viewInsetsOf(context);
     return DrawerOverlay(
       child: Container(

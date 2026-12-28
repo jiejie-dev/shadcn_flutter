@@ -312,7 +312,7 @@ class ChatTheme extends ComponentThemeData {
 ///   ],
 /// )
 /// ```
-class ChatGroup extends StatelessWidget {
+class ChatGroup extends StatelessWidget implements Styleable<ChatGroupTheme> {
   /// The widget to display before the chat bubbles (e.g., an avatar).
   final Widget? avatarPrefix;
 
@@ -349,6 +349,10 @@ class ChatGroup extends StatelessWidget {
   /// The spacing between the avatar and the chat bubbles.
   final double? avatarSpacing;
 
+  /// {@macro shadcn_flutter.Styleable.theme}
+  @override
+  final ChatGroupTheme? theme;
+
   /// Creates a [ChatGroup].
   ///
   /// Parameters:
@@ -378,6 +382,7 @@ class ChatGroup extends StatelessWidget {
     this.avatarSuffix,
     this.avatarAlignment,
     this.avatarSpacing,
+    this.theme,
   });
 
   @override
@@ -389,17 +394,20 @@ class ChatGroup extends StatelessWidget {
         themeValue: compTheme?.color,
         defaultValue: theme.colorScheme.primary);
     final type = styleValue(
-        widgetValue: this.type,
-        themeValue: compTheme?.type,
-        defaultValue: ChatBubbleType.tail);
-    final groupTheme = ComponentTheme.maybeOf<ChatGroupTheme>(context);
-    final avatarAlignment = styleValue(
-      widgetValue: this.avatarAlignment,
-      themeValue: groupTheme?.avatarAlignment,
-      defaultValue: AxisAlignmentDirectional.end,
-    )
-        .resolve(Directionality.maybeOf(context) ?? TextDirection.ltr)
-        .asVerticalAlignment(AxisAlignment.center);
+      widgetValue: this.type,
+      themeValue: compTheme?.type,
+      defaultValue: ChatBubbleType.tail,
+    );
+    final groupTheme =
+        this.theme ?? ComponentTheme.maybeOf<ChatGroupTheme>(context);
+    final avatarAlignment =
+        styleValue(
+              widgetValue: this.avatarAlignment,
+              themeValue: groupTheme?.avatarAlignment,
+              defaultValue: AxisAlignmentDirectional.end,
+            )
+            .resolve(Directionality.maybeOf(context) ?? TextDirection.ltr)
+            .asVerticalAlignment(AxisAlignment.center);
     return ComponentTheme<ChatTheme>(
       data: compTheme?.copyWith(
             alignment: alignment == null ? null : () => alignment,
@@ -943,19 +951,21 @@ class TailChatBubbleType extends ChatBubbleType {
         themeValue: chatTheme?.color,
         defaultValue: theme.colorScheme.primary);
     final radius = styleValue(
-            widgetValue: borderRadius,
-            themeValue: chatTheme?.borderRadius,
-            defaultValue: theme.borderRadiusLg)
-        .resolve(textDirection);
-    child = Container(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        color: color,
-      ),
-      padding: EdgeInsets.symmetric(
+      widgetValue: borderRadius,
+      themeValue: chatTheme?.borderRadius,
+      defaultValue: theme.borderRadiusLg,
+    ).resolve(textDirection);
+    final padding = styleValue(
+      widgetValue: null,
+      themeValue: chatTheme?.padding,
+      defaultValue: EdgeInsets.symmetric(
         horizontal: 12 * theme.scaling,
         vertical: 8 * theme.scaling,
       ),
+    );
+    child = Container(
+      decoration: BoxDecoration(borderRadius: radius, color: color),
+      padding: padding,
       child: child,
     );
 
@@ -1232,7 +1242,7 @@ class ChatBubbleData {
 ///   color: Colors.blue,
 /// )
 /// ```
-class ChatBubble extends StatelessWidget {
+class ChatBubble extends StatelessWidget implements Styleable<ChatTheme> {
   /// The content of the chat bubble.
   final Widget child;
 
@@ -1257,6 +1267,10 @@ class ChatBubble extends StatelessWidget {
   /// The width factor of the chat bubble.
   final double? widthFactor;
 
+  /// {@macro shadcn_flutter.Styleable.theme}
+  @override
+  final ChatTheme? theme;
+
   /// Creates a [ChatBubble].
   ///
   /// Parameters:
@@ -1278,11 +1292,12 @@ class ChatBubble extends StatelessWidget {
     this.padding,
     this.borderRadius,
     this.widthFactor,
+    this.theme,
   });
 
   @override
   Widget build(BuildContext context) {
-    final chatTheme = ComponentTheme.maybeOf<ChatTheme>(context);
+    final chatTheme = theme ?? ComponentTheme.maybeOf<ChatTheme>(context);
     final textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
     final alignment = styleValue(
       widgetValue: this.alignment,
@@ -1331,5 +1346,557 @@ class ChatBubble extends StatelessWidget {
         }),
       ),
     );
+  }
+}
+
+/// Overlaps a reaction badge onto one corner of a chat bubble.
+///
+/// The bubble is laid out normally and [reaction] is pinned to [corner],
+/// hanging slightly outside the bubble's edge. When the reaction is wider than
+/// the bubble, the bubble is widened to keep [extraWidth] of breathing room
+/// rather than letting the reaction spill past it.
+///
+/// Wrap the bubble, not the chat row:
+///
+/// ```dart
+/// ChatReaction(
+///   reaction: const ChatReactionContainer(child: Text('👍 2')),
+///   child: const ChatBubble(child: Text('Nice work!')),
+/// );
+/// ```
+///
+/// See also:
+///  * [ChatReactionContainer], the default pill the reaction sits in.
+///  * [ChatReactionTheme], which supplies the defaults for [corner] and
+///    [extraWidth].
+class ChatReaction extends StatelessWidget
+    implements Styleable<ChatReactionTheme> {
+  /// The chat bubble the reaction is attached to.
+  final Widget child;
+
+  /// Which corner of the bubble the reaction hangs off.
+  ///
+  /// If null, falls back to [ChatReactionTheme.corner], and failing that to the
+  /// corner opposite the bubble's alignment — a right-aligned bubble gets its
+  /// reaction on the bottom left, and vice versa.
+  final ChatBubbleCornerDirectional? corner;
+
+  /// The badge to overlap onto the bubble, typically a
+  /// [ChatReactionContainer].
+  final Widget reaction;
+
+  /// The minimum extra width the bubble keeps beyond the reaction when the
+  /// reaction is wider than the bubble.
+  final double? extraWidth;
+
+  /// {@macro shadcn_flutter.Styleable.theme}
+  @override
+  final ChatReactionTheme? theme;
+
+  /// Creates a chat bubble with an overlapping reaction badge.
+  const ChatReaction({
+    super.key,
+    this.corner,
+    this.extraWidth,
+    required this.reaction,
+    required this.child,
+    this.theme,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme =
+        this.theme ?? ComponentTheme.maybeOf<ChatReactionTheme>(context);
+    final chatTheme = ComponentTheme.maybeOf<ChatTheme>(context);
+    final t = Theme.of(context);
+    final textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
+
+    // The bubble's alignment within the chat row (defaults to end/right).
+    final alignment = (chatTheme?.alignment ?? AxisAlignmentDirectional.end)
+        .resolve(textDirection);
+    final alignmentValue = alignment.resolveValue(Axis.horizontal);
+
+    // Resolve the corner: explicit widget/theme corner first, otherwise place
+    // the reaction on the side opposite the bubble's alignment (a right-aligned
+    // bubble gets its reaction on the left, and vice versa).
+    final directionalCorner = corner ?? theme?.corner;
+    final ChatBubbleCorner resolvedCorner;
+    if (directionalCorner != null) {
+      resolvedCorner = directionalCorner.resolve(textDirection);
+    } else {
+      resolvedCorner = alignmentValue > 0
+          ? ChatBubbleCorner.bottomLeft
+          : ChatBubbleCorner.bottomRight;
+    }
+
+    final chatPadding =
+        chatTheme?.padding?.resolve(textDirection) ??
+        EdgeInsets.symmetric(
+          horizontal: 12 * t.scaling,
+          vertical: 8 * t.scaling,
+        );
+    final reactionPadding = switch (resolvedCorner) {
+      ChatBubbleCorner.topLeft => EdgeInsets.only(
+        left: theme?.horizontalPadding ?? 12 * t.scaling,
+        top: theme?.verticalPadding ?? 12 * t.scaling,
+      ),
+      ChatBubbleCorner.topRight => EdgeInsets.only(
+        right: theme?.horizontalPadding ?? 12 * t.scaling,
+        top: theme?.verticalPadding ?? 12 * t.scaling,
+      ),
+      ChatBubbleCorner.bottomLeft => EdgeInsets.only(
+        left: theme?.horizontalPadding ?? 12 * t.scaling,
+        bottom: theme?.verticalPadding ?? 12 * t.scaling,
+      ),
+      ChatBubbleCorner.bottomRight => EdgeInsets.only(
+        right: theme?.horizontalPadding ?? 12 * t.scaling,
+        bottom: theme?.verticalPadding ?? 12 * t.scaling,
+      ),
+    };
+    final newChatPadding =
+        chatPadding +
+        EdgeInsets.only(
+          top: reactionPadding.top * (2 / 3),
+          bottom: reactionPadding.bottom * (2 / 3),
+        );
+
+    return _ChatReaction(
+      corner: resolvedCorner,
+      alignment: alignment,
+      extraWidth: extraWidth ?? theme?.extraWidth ?? 8 * t.scaling,
+      padding: reactionPadding,
+      children: [
+        ComponentTheme(
+          // Force the bubble to hug its content (widthFactor 1.0) so it isn't
+          // squeezed to half-width by its own ChatConstrainedBox when the
+          // reaction render object tightens it to its natural width.
+          data: (chatTheme ?? ChatTheme()).copyWith(
+            padding: () => newChatPadding,
+            widthFactor: () => 1.0,
+          ),
+          child: child,
+        ),
+        reaction,
+      ],
+    );
+  }
+}
+
+/// Theme configuration for [ChatReaction] and [ChatReactionContainer].
+///
+/// Apply it with [ComponentTheme] to restyle every reaction in a subtree:
+///
+/// ```dart
+/// ComponentTheme<ChatReactionTheme>(
+///   data: const ChatReactionTheme(
+///     corner: ChatBubbleCornerDirectional.bottomStart,
+///   ),
+///   child: chatList,
+/// );
+/// ```
+class ChatReactionTheme extends ComponentThemeData {
+  /// Default corner for [ChatReaction.corner].
+  final ChatBubbleCornerDirectional? corner;
+
+  /// Decoration painted behind a [ChatReactionContainer].
+  ///
+  /// If null, a rounded muted pill with a contrasting border is used.
+  final Decoration? decoration;
+
+  /// How far the reaction is inset from the bubble's left or right edge.
+  final double? horizontalPadding;
+
+  /// How far the reaction is inset from the bubble's top or bottom edge.
+  final double? verticalPadding;
+
+  /// Padding between a [ChatReactionContainer]'s border and its content.
+  final EdgeInsetsGeometry? containerPadding;
+
+  /// The minimum extra width the bubble keeps beyond the reaction when the
+  /// reaction is wider than the bubble.
+  final double? extraWidth;
+
+  /// Creates a [ChatReactionTheme].
+  const ChatReactionTheme({
+    this.corner,
+    this.decoration,
+    this.horizontalPadding,
+    this.verticalPadding,
+    this.containerPadding,
+    this.extraWidth,
+  });
+
+  /// Creates a copy of this theme with the given fields replaced.
+  ChatReactionTheme copyWith({
+    ValueGetter<ChatBubbleCornerDirectional?>? corner,
+    ValueGetter<Decoration?>? decoration,
+    ValueGetter<double?>? horizontalPadding,
+    ValueGetter<double?>? verticalPadding,
+    ValueGetter<EdgeInsetsGeometry?>? containerPadding,
+    ValueGetter<double?>? extraWidth,
+  }) {
+    return ChatReactionTheme(
+      corner: corner == null ? this.corner : corner(),
+      decoration: decoration == null ? this.decoration : decoration(),
+      horizontalPadding: horizontalPadding == null
+          ? this.horizontalPadding
+          : horizontalPadding(),
+      verticalPadding: verticalPadding == null
+          ? this.verticalPadding
+          : verticalPadding(),
+      containerPadding: containerPadding == null
+          ? this.containerPadding
+          : containerPadding(),
+      extraWidth: extraWidth == null ? this.extraWidth : extraWidth(),
+    );
+  }
+
+  @override
+  String toString() {
+    return 'ChatReactionTheme(corner: $corner, decoration: $decoration, horizontalPadding: $horizontalPadding, verticalPadding: $verticalPadding, extraWidth: $extraWidth)';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+
+    return other is ChatReactionTheme &&
+        other.corner == corner &&
+        other.decoration == decoration &&
+        other.horizontalPadding == horizontalPadding &&
+        other.verticalPadding == verticalPadding &&
+        other.containerPadding == containerPadding &&
+        other.extraWidth == extraWidth;
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      corner,
+      decoration,
+      horizontalPadding,
+      verticalPadding,
+      containerPadding,
+      extraWidth,
+    );
+  }
+}
+
+/// The default pill that a [ChatReaction]'s badge sits in.
+///
+/// Draws a rounded, muted container with a border thick enough to read as a
+/// cut-out against the bubble underneath. Pass any content — an emoji, a count,
+/// a row of both.
+///
+/// ```dart
+/// ChatReactionContainer(child: Text('🎉 3'));
+/// ```
+///
+/// Override the look through [ChatReactionTheme.decoration] and
+/// [ChatReactionTheme.containerPadding].
+class ChatReactionContainer extends StatelessWidget
+    implements Styleable<ChatReactionTheme> {
+  /// The reaction content, typically an emoji and a count.
+  final Widget child;
+
+  /// {@macro shadcn_flutter.Styleable.theme}
+  @override
+  final ChatReactionTheme? theme;
+
+  /// Creates a reaction pill around [child].
+  const ChatReactionContainer({super.key, required this.child, this.theme});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final theme =
+        this.theme ?? ComponentTheme.maybeOf<ChatReactionTheme>(context);
+    return Container(
+      decoration:
+          theme?.decoration ??
+          BoxDecoration(
+            borderRadius: t.borderRadiusLg * 12,
+            color: t.colorScheme.muted.lighten(0.05),
+            border: Border.all(
+              color: t.colorScheme.muted.darken(0.1),
+              width: 3 * t.scaling,
+            ),
+          ),
+      padding:
+          theme?.containerPadding ??
+          EdgeInsets.symmetric(
+            horizontal: 6 * t.scaling,
+            vertical: 4 * t.scaling,
+          ),
+      child: child,
+    );
+  }
+}
+
+class _ChatReaction extends MultiChildRenderObjectWidget {
+  final ChatBubbleCorner corner;
+  final EdgeInsets padding;
+  final double extraWidth;
+  final AxisAlignment alignment;
+  const _ChatReaction({
+    required this.corner,
+    required this.padding,
+    required this.extraWidth,
+    required this.alignment,
+    required super.children,
+  });
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _ChatReactionRenderObject(
+      corner: corner,
+      padding: padding,
+      extraWidth: extraWidth,
+      alignment: alignment,
+    );
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _ChatReactionRenderObject renderObject,
+  ) {
+    if (renderObject.corner != corner) {
+      renderObject.corner = corner;
+      renderObject.markNeedsLayout();
+    }
+    if (renderObject.padding != padding) {
+      renderObject.padding = padding;
+      renderObject.markNeedsLayout();
+    }
+    if (renderObject.extraWidth != extraWidth) {
+      renderObject.extraWidth = extraWidth;
+      renderObject.markNeedsLayout();
+    }
+    if (renderObject.alignment != alignment) {
+      renderObject.alignment = alignment;
+      renderObject.markNeedsLayout();
+    }
+  }
+}
+
+class _ChatReactionParentData extends ContainerBoxParentData<RenderBox> {}
+
+/// Lays out a chat bubble with a reaction badge protruding from one of its
+/// corners.
+///
+/// The first child is the bubble and the second child is the reaction. The
+/// bubble and reaction each size themselves; if the reaction is wider than the
+/// bubble, the bubble is expanded to at least the reaction width plus
+/// [extraWidth]. The reaction is then anchored to [corner] — above the bubble
+/// for the top corners and below it for the bottom corners — with [padding]
+/// pulling it toward the widget's center. The render box grows to contain both
+/// children so nothing is clipped.
+class _ChatReactionRenderObject extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _ChatReactionParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _ChatReactionParentData> {
+  ChatBubbleCorner corner;
+  EdgeInsets padding;
+  double extraWidth;
+  AxisAlignment alignment;
+  _ChatReactionRenderObject({
+    required this.corner,
+    required this.padding,
+    required this.extraWidth,
+    required this.alignment,
+  });
+
+  @override
+  void setupParentData(covariant RenderObject child) {
+    if (child.parentData is! _ChatReactionParentData) {
+      child.parentData = _ChatReactionParentData();
+    }
+  }
+
+  /// Computes the reaction offset relative to the bubble's top-left corner.
+  Offset _reactionOffset(Size bubbleSize, Size reactionSize) {
+    return switch (corner) {
+      ChatBubbleCorner.topLeft => Offset(
+        padding.left,
+        padding.top - reactionSize.height,
+      ),
+      ChatBubbleCorner.topRight => Offset(
+        bubbleSize.width - reactionSize.width - padding.right,
+        padding.top - reactionSize.height,
+      ),
+      ChatBubbleCorner.bottomLeft => Offset(
+        padding.left,
+        bubbleSize.height - padding.bottom,
+      ),
+      ChatBubbleCorner.bottomRight => Offset(
+        bubbleSize.width - reactionSize.width - padding.right,
+        bubbleSize.height - padding.bottom,
+      ),
+    };
+  }
+
+  @override
+  void performLayout() {
+    final bubbleChild = firstChild!;
+    final reactionChild = childAfter(bubbleChild)!;
+    final childConstraints = constraints;
+
+    reactionChild.layout(childConstraints.loosen(), parentUsesSize: true);
+    final reactionSize = reactionChild.size;
+    var bubbleWidth = bubbleChild.getMaxIntrinsicWidth(double.infinity);
+    if (reactionSize.width + extraWidth > bubbleWidth) {
+      bubbleWidth = reactionSize.width + extraWidth;
+    }
+    bubbleChild.layout(
+      childConstraints.tighten(width: bubbleWidth),
+      parentUsesSize: true,
+    );
+    final bubbleSize = bubbleChild.size;
+
+    // Anchor the reaction to the corner, then shift both children so the
+    // combined bounds start at the origin (nothing is clipped).
+    final reactionOffset = _reactionOffset(
+      Size(bubbleWidth, bubbleSize.height),
+      reactionSize,
+    );
+    final union = (Offset.zero & bubbleSize).expandToInclude(
+      reactionOffset & reactionSize,
+    );
+    var shift = -union.topLeft;
+
+    // Fill the available width (like a bare ChatBubble) and align the assembly
+    // to the bubble's side, so the parent doesn't center a narrow box.
+    final double width;
+    if (constraints.hasBoundedWidth) {
+      width = constraints.maxWidth;
+      shift += Offset(
+        alignment.alongValue(Axis.horizontal, width - union.width),
+        0,
+      );
+    } else {
+      width = union.width;
+    }
+
+    (bubbleChild.parentData! as _ChatReactionParentData).offset = shift;
+    (reactionChild.parentData! as _ChatReactionParentData).offset =
+        reactionOffset + shift;
+
+    size = constraints.constrain(Size(width, union.height));
+  }
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final bubbleChild = firstChild;
+    if (bubbleChild == null) return constraints.smallest;
+    final reactionChild = childAfter(bubbleChild)!;
+    final childConstraints = constraints.loosen();
+
+    final reactionSize = reactionChild.getDryLayout(childConstraints);
+    var bubbleWidth = bubbleChild.getMaxIntrinsicWidth(double.infinity);
+    if (reactionSize.width + extraWidth > bubbleWidth) {
+      bubbleWidth = reactionSize.width + extraWidth;
+    }
+    final bubbleSize = bubbleChild.getDryLayout(
+      childConstraints.tighten(width: bubbleWidth),
+    );
+
+    final reactionOffset = _reactionOffset(bubbleSize, reactionSize);
+    final union = (Offset.zero & bubbleSize).expandToInclude(
+      reactionOffset & reactionSize,
+    );
+    final width = constraints.hasBoundedWidth
+        ? constraints.maxWidth
+        : union.width;
+    return constraints.constrain(Size(width, union.height));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    // Paints the bubble first, then the reaction badge on top.
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return defaultHitTestChildren(result, position: position);
+  }
+
+  /// The extra height the reaction adds beyond the bubble edge for [corner].
+  double _protrusion(double reactionHeight) {
+    final overlap = switch (corner) {
+      ChatBubbleCorner.topLeft || ChatBubbleCorner.topRight => padding.top,
+      ChatBubbleCorner.bottomLeft ||
+      ChatBubbleCorner.bottomRight => padding.bottom,
+    };
+    return max(0.0, reactionHeight - overlap);
+  }
+
+  @override
+  double computeMaxIntrinsicHeight(double width) {
+    final bubbleChild = firstChild;
+    if (bubbleChild == null) return 0.0;
+    final reactionChild = childAfter(bubbleChild)!;
+    return bubbleChild.getMaxIntrinsicHeight(width) +
+        _protrusion(reactionChild.getMaxIntrinsicHeight(double.infinity));
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) {
+    final bubbleChild = firstChild;
+    if (bubbleChild == null) return 0.0;
+    final reactionChild = childAfter(bubbleChild)!;
+    return bubbleChild.getMinIntrinsicHeight(width) +
+        _protrusion(reactionChild.getMinIntrinsicHeight(double.infinity));
+  }
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    final bubbleChild = firstChild;
+    if (bubbleChild == null) return 0.0;
+    final reactionChild = childAfter(bubbleChild)!;
+    final bubbleWidth = bubbleChild.getMaxIntrinsicWidth(height);
+    final reactionWidth = reactionChild.getMaxIntrinsicWidth(double.infinity);
+    // The bubble expands to the reaction width plus [extraWidth] when narrower.
+    return reactionWidth > bubbleWidth
+        ? reactionWidth + extraWidth
+        : bubbleWidth;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) {
+    final bubbleChild = firstChild;
+    if (bubbleChild == null) return 0.0;
+    final reactionChild = childAfter(bubbleChild)!;
+    final bubbleWidth = bubbleChild.getMinIntrinsicWidth(height);
+    final reactionWidth = reactionChild.getMinIntrinsicWidth(double.infinity);
+    return reactionWidth > bubbleWidth
+        ? reactionWidth + extraWidth
+        : bubbleWidth;
+  }
+}
+
+/// Marks a chat entry as collapsible and records whether it is collapsed.
+///
+/// This widget builds [child] unchanged; [collapsed] is metadata read by the
+/// surrounding chat layout, which decides how to group or hide consecutive
+/// collapsed entries.
+class ChatCollapsible extends StatelessWidget {
+  /// The chat entry being marked.
+  final Widget child;
+
+  /// Whether this entry is currently collapsed.
+  final bool collapsed;
+
+  /// Marks [child] as collapsible.
+  const ChatCollapsible({
+    super.key,
+    required this.collapsed,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return child;
   }
 }

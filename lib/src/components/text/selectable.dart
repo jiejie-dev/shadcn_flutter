@@ -176,7 +176,12 @@ class SelectableTextTheme extends ComponentThemeData {
 /// - [Text] for non-selectable text display
 /// - [TextField] for editable text input
 /// - [SelectableTextTheme] for theming selection appearance
-class SelectableText extends StatelessWidget {
+class SelectableText extends StatelessWidget
+    implements Styleable<SelectableTextTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final SelectableTextTheme? theme;
+
   /// Creates selectable text from a plain string.
   ///
   /// The [data] parameter is the text to display. All other parameters
@@ -214,6 +219,7 @@ class SelectableText extends StatelessWidget {
   /// - [magnifierConfiguration]: Text magnifier configuration
   const SelectableText(
     String this.data, {
+    this.theme,
     super.key,
     this.focusNode,
     this.style,
@@ -278,6 +284,7 @@ class SelectableText extends StatelessWidget {
   /// ```
   const SelectableText.rich(
     TextSpan this.textSpan, {
+    this.theme,
     super.key,
     this.focusNode,
     this.style,
@@ -454,7 +461,8 @@ class SelectableText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<SelectableTextTheme>(context);
+    final compTheme =
+        theme ?? ComponentTheme.maybeOf<SelectableTextTheme>(context);
     final cursorWidth = compTheme?.cursorWidth ?? this.cursorWidth;
     final cursorHeight = compTheme?.cursorHeight ?? this.cursorHeight;
     final cursorRadius = compTheme?.cursorRadius ?? this.cursorRadius;

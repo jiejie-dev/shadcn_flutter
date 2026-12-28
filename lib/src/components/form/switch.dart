@@ -260,7 +260,11 @@ class ControlledSwitch extends StatelessWidget with ControlledComponent<bool> {
 ///   leading: Text('Enable feature'),
 /// )
 /// ```
-class Switch extends StatefulWidget {
+class Switch extends StatefulWidget implements Styleable<SwitchTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final SwitchTheme? theme;
+
   /// The current state of the switch.
   final bool value;
 
@@ -316,6 +320,7 @@ class Switch extends StatefulWidget {
 
   /// Creates a [Switch].
   const Switch({
+    this.theme,
     super.key,
     required this.value,
     required this.onChanged,
@@ -363,7 +368,8 @@ class _SwitchState extends State<Switch> with FormValueSupplier<bool, Switch> {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
     final densityGap = theme.density.baseGap * scaling;
-    final compTheme = ComponentTheme.maybeOf<SwitchTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<SwitchTheme>(context);
     final gap = styleValue(
         widgetValue: widget.gap,
         themeValue: compTheme?.gap,
@@ -455,10 +461,10 @@ class _SwitchState extends State<Switch> with FormValueSupplier<bool, Switch> {
                   ),
                   child: Stack(
                     children: [
-                      AnimatedPositioned(
+                      AnimatedPositionedDirectional(
                         duration: kSwitchDuration,
                         curve: Curves.easeInOut,
-                        left: widget.value ? 16 * scaling : 0,
+                        start: widget.value ? 16 * scaling : 0,
                         top: 0,
                         bottom: 0,
                         child: AspectRatio(

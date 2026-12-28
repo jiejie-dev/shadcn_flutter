@@ -73,7 +73,11 @@ const Duration _kScrollbarTimeToFade = Duration(milliseconds: 600);
 ///   ),
 /// )
 /// ```
-class Scrollbar extends StatelessWidget {
+class Scrollbar extends StatelessWidget implements Styleable<ScrollbarTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ScrollbarTheme? theme;
+
   /// Creates a [Scrollbar] widget.
   ///
   /// Parameters:
@@ -88,6 +92,7 @@ class Scrollbar extends StatelessWidget {
   /// - [notificationPredicate] (ScrollNotificationPredicate?, optional): Predicate for scroll notifications
   /// - [scrollbarOrientation] (ScrollbarOrientation?, optional): Orientation of the scrollbar
   const Scrollbar({
+    this.theme,
     super.key,
     required this.child,
     this.controller,
@@ -144,6 +149,7 @@ class Scrollbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _ShadcnScrollbar(
+      theme: theme,
       controller: controller,
       thumbVisibility: thumbVisibility,
       trackVisibility: trackVisibility,
@@ -159,7 +165,9 @@ class Scrollbar extends StatelessWidget {
 }
 
 class _ShadcnScrollbar extends RawScrollbar {
+  final ScrollbarTheme? theme;
   const _ShadcnScrollbar({
+    this.theme,
     required super.child,
     super.controller,
     super.thumbVisibility,
@@ -212,7 +220,8 @@ class _ShadcnScrollbarState extends RawScrollbarState<_ShadcnScrollbar> {
 
   @override
   void updateScrollbarPainter() {
-    final compTheme = ComponentTheme.maybeOf<ScrollbarTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<ScrollbarTheme>(context);
     scrollbarPainter
       ..color = styleValue(
           widgetValue: widget.color,

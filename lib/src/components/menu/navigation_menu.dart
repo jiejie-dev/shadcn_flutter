@@ -524,7 +524,12 @@ class NavigationMenuContentList extends StatelessWidget {
 ///   ],
 /// )
 /// ```
-class NavigationMenu extends StatefulWidget {
+class NavigationMenu extends StatefulWidget
+    implements Styleable<NavigationMenuTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final NavigationMenuTheme? theme;
+
   /// Opacity level for the popover surface background.
   ///
   /// Controls the transparency of the dropdown content's background.
@@ -568,6 +573,7 @@ class NavigationMenu extends StatefulWidget {
   /// )
   /// ```
   const NavigationMenu({
+    this.theme,
     super.key,
     this.surfaceOpacity,
     this.surfaceBlur,
@@ -624,7 +630,8 @@ class NavigationMenuState extends State<NavigationMenu> {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
     final densityGap = theme.density.baseGap * scaling;
-    final compTheme = ComponentTheme.maybeOf<NavigationMenuTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<NavigationMenuTheme>(context);
     _popoverController.show(
       context: context,
       alignment: Alignment.topCenter,
@@ -700,8 +707,10 @@ class NavigationMenuState extends State<NavigationMenu> {
   /// Returns: `Widget` — the popover widget
   Widget buildPopover(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<NavigationMenuTheme>(context);
-    final surfaceOpacity = widget.surfaceOpacity ??
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<NavigationMenuTheme>(context);
+    final surfaceOpacity =
+        widget.surfaceOpacity ??
         compTheme?.surfaceOpacity ??
         theme.surfaceOpacity;
     final surfaceBlur =

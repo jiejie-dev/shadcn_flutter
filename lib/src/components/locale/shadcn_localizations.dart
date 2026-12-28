@@ -5,7 +5,45 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
+import 'shadcn_localizations_ar.dart';
+import 'shadcn_localizations_bg.dart';
+import 'shadcn_localizations_bn.dart';
+import 'shadcn_localizations_cs.dart';
+import 'shadcn_localizations_da.dart';
+import 'shadcn_localizations_de.dart';
+import 'shadcn_localizations_el.dart';
 import 'shadcn_localizations_en.dart';
+import 'shadcn_localizations_es.dart';
+import 'shadcn_localizations_fa.dart';
+import 'shadcn_localizations_fi.dart';
+import 'shadcn_localizations_fil.dart';
+import 'shadcn_localizations_fr.dart';
+import 'shadcn_localizations_he.dart';
+import 'shadcn_localizations_hi.dart';
+import 'shadcn_localizations_hu.dart';
+import 'shadcn_localizations_id.dart';
+import 'shadcn_localizations_it.dart';
+import 'shadcn_localizations_ja.dart';
+import 'shadcn_localizations_ko.dart';
+import 'shadcn_localizations_mr.dart';
+import 'shadcn_localizations_ms.dart';
+import 'shadcn_localizations_nb.dart';
+import 'shadcn_localizations_nl.dart';
+import 'shadcn_localizations_pl.dart';
+import 'shadcn_localizations_ps.dart';
+import 'shadcn_localizations_pt.dart';
+import 'shadcn_localizations_ro.dart';
+import 'shadcn_localizations_ru.dart';
+import 'shadcn_localizations_sk.dart';
+import 'shadcn_localizations_sv.dart';
+import 'shadcn_localizations_ta.dart';
+import 'shadcn_localizations_te.dart';
+import 'shadcn_localizations_th.dart';
+import 'shadcn_localizations_tr.dart';
+import 'shadcn_localizations_uk.dart';
+import 'shadcn_localizations_ur.dart';
+import 'shadcn_localizations_vi.dart';
+import 'shadcn_localizations_zh.dart';
 
 // ignore_for_file: type=lint
 
@@ -92,7 +130,48 @@ abstract class ShadcnLocalizations {
       ];
 
   /// A list of this localizations delegate's supported locales.
-  static const List<Locale> supportedLocales = <Locale>[Locale('en')];
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('ar'),
+    Locale('bg'),
+    Locale('bn'),
+    Locale('cs'),
+    Locale('da'),
+    Locale('de'),
+    Locale('el'),
+    Locale('en'),
+    Locale('es'),
+    Locale('fa'),
+    Locale('fi'),
+    Locale('fil'),
+    Locale('fr'),
+    Locale('he'),
+    Locale('hi'),
+    Locale('hu'),
+    Locale('id'),
+    Locale('it'),
+    Locale('ja'),
+    Locale('ko'),
+    Locale('mr'),
+    Locale('ms'),
+    Locale('nb'),
+    Locale('nl'),
+    Locale('pl'),
+    Locale('ps'),
+    Locale('pt'),
+    Locale('ro'),
+    Locale('ru'),
+    Locale('sk'),
+    Locale('sv'),
+    Locale('ta'),
+    Locale('te'),
+    Locale('th'),
+    Locale('tr'),
+    Locale('uk'),
+    Locale('ur'),
+    Locale('vi'),
+    Locale('zh'),
+    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+  ];
 
   /// No description provided for @formNotEmpty.
   ///
@@ -122,31 +201,49 @@ abstract class ShadcnLocalizations {
   ///
   /// In en, this message translates to:
   /// **'Must be less than {value}'**
-  String formLessThan(double value);
+  String formLessThan(Object value);
 
   /// No description provided for @formGreaterThan.
   ///
   /// In en, this message translates to:
   /// **'Must be greater than {value}'**
-  String formGreaterThan(double value);
+  String formGreaterThan(Object value);
 
   /// No description provided for @formLessThanOrEqualTo.
   ///
   /// In en, this message translates to:
   /// **'Must be less than or equal to {value}'**
-  String formLessThanOrEqualTo(double value);
+  String formLessThanOrEqualTo(Object value);
+
+  /// No description provided for @formPhoneNumberInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number is invalid'**
+  String get formPhoneNumberInvalid;
+
+  /// No description provided for @formPhoneNumberEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number is required'**
+  String get formPhoneNumberEmpty;
 
   /// No description provided for @formGreaterThanOrEqualTo.
   ///
   /// In en, this message translates to:
   /// **'Must be greater than or equal to {value}'**
-  String formGreaterThanOrEqualTo(double value);
+  String formGreaterThanOrEqualTo(Object value);
 
   /// No description provided for @formBetweenInclusively.
   ///
   /// In en, this message translates to:
   /// **'Must be between {min} and {max} (inclusive)'**
   String formBetweenInclusively(double min, double max);
+
+  /// No description provided for @formEqualTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Must be equal to {value}'**
+  String formEqualTo(Object value);
 
   /// No description provided for @formBetweenExclusively.
   ///
@@ -508,6 +605,12 @@ abstract class ShadcnLocalizations {
   /// **'Select All'**
   String get menuSelectAll;
 
+  /// No description provided for @noSpellCheckReplacements.
+  ///
+  /// In en, this message translates to:
+  /// **'No Replacements Found'**
+  String get noSpellCheckReplacements;
+
   /// No description provided for @menuUndo.
   ///
   /// In en, this message translates to:
@@ -737,18 +840,145 @@ class _ShadcnLocalizationsDelegate
   }
 
   @override
-  bool isSupported(Locale locale) =>
-      <String>['en'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>[
+    'ar',
+    'bg',
+    'bn',
+    'cs',
+    'da',
+    'de',
+    'el',
+    'en',
+    'es',
+    'fa',
+    'fi',
+    'fil',
+    'fr',
+    'he',
+    'hi',
+    'hu',
+    'id',
+    'it',
+    'ja',
+    'ko',
+    'mr',
+    'ms',
+    'nb',
+    'nl',
+    'pl',
+    'ps',
+    'pt',
+    'ro',
+    'ru',
+    'sk',
+    'sv',
+    'ta',
+    'te',
+    'th',
+    'tr',
+    'uk',
+    'ur',
+    'vi',
+    'zh',
+  ].contains(locale.languageCode);
 
   @override
   bool shouldReload(_ShadcnLocalizationsDelegate old) => false;
 }
 
 ShadcnLocalizations lookupShadcnLocalizations(Locale locale) {
+  // Lookup logic when language+script codes are specified.
+  switch (locale.languageCode) {
+    case 'zh':
+      {
+        switch (locale.scriptCode) {
+          case 'Hant':
+            return ShadcnLocalizationsZhHant();
+        }
+        break;
+      }
+  }
+
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
+    case 'ar':
+      return ShadcnLocalizationsAr();
+    case 'bg':
+      return ShadcnLocalizationsBg();
+    case 'bn':
+      return ShadcnLocalizationsBn();
+    case 'cs':
+      return ShadcnLocalizationsCs();
+    case 'da':
+      return ShadcnLocalizationsDa();
+    case 'de':
+      return ShadcnLocalizationsDe();
+    case 'el':
+      return ShadcnLocalizationsEl();
     case 'en':
       return ShadcnLocalizationsEn();
+    case 'es':
+      return ShadcnLocalizationsEs();
+    case 'fa':
+      return ShadcnLocalizationsFa();
+    case 'fi':
+      return ShadcnLocalizationsFi();
+    case 'fil':
+      return ShadcnLocalizationsFil();
+    case 'fr':
+      return ShadcnLocalizationsFr();
+    case 'he':
+      return ShadcnLocalizationsHe();
+    case 'hi':
+      return ShadcnLocalizationsHi();
+    case 'hu':
+      return ShadcnLocalizationsHu();
+    case 'id':
+      return ShadcnLocalizationsId();
+    case 'it':
+      return ShadcnLocalizationsIt();
+    case 'ja':
+      return ShadcnLocalizationsJa();
+    case 'ko':
+      return ShadcnLocalizationsKo();
+    case 'mr':
+      return ShadcnLocalizationsMr();
+    case 'ms':
+      return ShadcnLocalizationsMs();
+    case 'nb':
+      return ShadcnLocalizationsNb();
+    case 'nl':
+      return ShadcnLocalizationsNl();
+    case 'pl':
+      return ShadcnLocalizationsPl();
+    case 'ps':
+      return ShadcnLocalizationsPs();
+    case 'pt':
+      return ShadcnLocalizationsPt();
+    case 'ro':
+      return ShadcnLocalizationsRo();
+    case 'ru':
+      return ShadcnLocalizationsRu();
+    case 'sk':
+      return ShadcnLocalizationsSk();
+    case 'sv':
+      return ShadcnLocalizationsSv();
+    case 'ta':
+      return ShadcnLocalizationsTa();
+    case 'te':
+      return ShadcnLocalizationsTe();
+    case 'th':
+      return ShadcnLocalizationsTh();
+    case 'tr':
+      return ShadcnLocalizationsTr();
+    case 'uk':
+      return ShadcnLocalizationsUk();
+    case 'ur':
+      return ShadcnLocalizationsUr();
+    case 'vi':
+      return ShadcnLocalizationsVi();
+    case 'zh':
+      return ShadcnLocalizationsZh();
   }
 
   throw FlutterError(

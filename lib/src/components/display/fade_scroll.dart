@@ -50,7 +50,11 @@ class FadeScrollTheme extends ComponentThemeData {
 ///
 /// Adds gradient fade overlays to the start and end of scrollable content,
 /// creating a visual cue that there's more content to scroll.
-class FadeScroll extends StatelessWidget {
+class FadeScroll extends StatelessWidget implements Styleable<FadeScrollTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final FadeScrollTheme? theme;
+
   /// The offset from the start where the fade begins.
   final double? startOffset;
 
@@ -74,6 +78,7 @@ class FadeScroll extends StatelessWidget {
 
   /// Creates a fade scroll widget.
   const FadeScroll({
+    this.theme,
     super.key,
     this.startOffset,
     this.endOffset,
@@ -86,7 +91,7 @@ class FadeScroll extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<FadeScrollTheme>(context);
+    final compTheme = theme ?? ComponentTheme.maybeOf<FadeScrollTheme>(context);
     final startOffset = styleValue(
         widgetValue: this.startOffset,
         themeValue: compTheme?.startOffset,

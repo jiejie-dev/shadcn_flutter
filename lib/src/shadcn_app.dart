@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/cupertino.dart' as c;
 import 'package:flutter/foundation.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -65,11 +66,11 @@ class ShadcnApp extends StatefulWidget {
     this.tooltipHandler,
     this.menuHandler,
     this.enableThemeAnimation = true,
-  })  : routeInformationProvider = null,
-        routeInformationParser = null,
-        routerDelegate = null,
-        backButtonDispatcher = null,
-        routerConfig = null;
+  }) : routeInformationProvider = null,
+       routeInformationParser = null,
+       routerDelegate = null,
+       backButtonDispatcher = null,
+       routerConfig = null;
 
   /// Creates a ShadcnApp with router-based routing.
   ///
@@ -117,15 +118,15 @@ class ShadcnApp extends StatefulWidget {
     this.tooltipHandler,
     this.menuHandler,
     this.enableThemeAnimation = true,
-  })  : assert(routerDelegate != null || routerConfig != null),
-        navigatorObservers = null,
-        navigatorKey = null,
-        onGenerateRoute = null,
-        home = null,
-        onGenerateInitialRoutes = null,
-        onUnknownRoute = null,
-        routes = null,
-        initialRoute = null;
+  }) : assert(routerDelegate != null || routerConfig != null),
+       navigatorObservers = null,
+       navigatorKey = null,
+       onGenerateRoute = null,
+       home = null,
+       onGenerateInitialRoutes = null,
+       onUnknownRoute = null,
+       routes = null,
+       initialRoute = null;
 
   /// A key to use when building the [Navigator].
   final GlobalKey<NavigatorState>? navigatorKey;
@@ -153,7 +154,7 @@ class ShadcnApp extends StatefulWidget {
 
   /// Called when a navigation notification is dispatched.
   final NotificationListenerCallback<NavigationNotification>?
-      onNavigationNotification;
+  onNavigationNotification;
 
   /// The list of observers for the [Navigator] created for this app.
   final List<NavigatorObserver>? navigatorObservers;
@@ -290,7 +291,10 @@ class ShadcnScrollBehavior extends ScrollBehavior {
 
   @override
   Widget buildScrollbar(
-      BuildContext context, Widget child, ScrollableDetails details) {
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
     // When modifying this function, consider modifying the implementation in
     // the base class ScrollBehavior as well.
     switch (axisDirectionToAxis(details.direction)) {
@@ -301,27 +305,24 @@ class ShadcnScrollBehavior extends ScrollBehavior {
           case TargetPlatform.linux:
           case TargetPlatform.macOS:
           case TargetPlatform.windows:
-            return Scrollbar(
-              controller: details.controller,
-              child: child,
-            );
+            return Scrollbar(controller: details.controller, child: child);
           case TargetPlatform.android:
           case TargetPlatform.fuchsia:
           case TargetPlatform.iOS:
             return child;
           // ignore: unreachable_switch_default
           default:
-            return Scrollbar(
-              controller: details.controller,
-              child: child,
-            );
+            return Scrollbar(controller: details.controller, child: child);
         }
     }
   }
 
   @override
   Widget buildOverscrollIndicator(
-      BuildContext context, Widget child, ScrollableDetails details) {
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
     // When modifying this function, consider modifying the implementation in
     // the base class ScrollBehavior as well.
     switch (getPlatform(context)) {
@@ -348,6 +349,49 @@ class ShadcnScrollBehavior extends ScrollBehavior {
       child: child,
     );
   }
+}
+
+// The OHOS Flutter SDK has Pashto widgets and Material resources but no
+// Cupertino translation. Keep native controls usable for that locale.
+class _CupertinoFallback
+    extends LocalizationsDelegate<c.CupertinoLocalizations> {
+  const _CupertinoFallback();
+  @override
+  bool isSupported(Locale locale) =>
+      ShadcnLocalizations.delegate.isSupported(locale);
+  @override
+  Future<c.CupertinoLocalizations> load(Locale locale) =>
+      c.DefaultCupertinoLocalizations.delegate.load(const Locale('en'));
+  @override
+  bool shouldReload(_CupertinoFallback old) => false;
+}
+
+// Resolve region-only Chinese preferences before Flutter falls back to the
+// first supported Chinese locale. Explicit scripts and app callbacks win.
+Locale? _resolveChineseScript(
+  List<Locale>? preferred,
+  Iterable<Locale> supported,
+) {
+  if (preferred == null ||
+      !supported.any((l) => l.languageCode == 'zh' && l.scriptCode == 'Hant')) {
+    return null;
+  }
+  return basicLocaleListResolution(
+    preferred.map((locale) {
+      if (locale.languageCode != 'zh' ||
+          locale.scriptCode != null ||
+          supported.contains(locale)) {
+        return locale;
+      }
+      if (!const {'TW', 'MO', 'HK'}.contains(locale.countryCode)) return locale;
+      return Locale.fromSubtags(
+        languageCode: 'zh',
+        scriptCode: 'Hant',
+        countryCode: locale.countryCode,
+      );
+    }).toList(),
+    supported,
+  );
 }
 
 class _ShadcnAppState extends State<ShadcnApp> {
@@ -412,9 +456,10 @@ class _ShadcnAppState extends State<ShadcnApp> {
     return <LocalizationsDelegate<dynamic>>[
       if (widget.localizationsDelegates != null)
         ...widget.localizationsDelegates!,
-      m.DefaultMaterialLocalizations.delegate,
-      c.DefaultCupertinoLocalizations.delegate,
-      DefaultWidgetsLocalizations.delegate,
+      GlobalMaterialLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+      const _CupertinoFallback(),
+      GlobalWidgetsLocalizations.delegate,
       ShadcnLocalizations.delegate,
     ];
   }
@@ -467,7 +512,11 @@ class _ShadcnAppState extends State<ShadcnApp> {
           locale: widget.locale,
           localizationsDelegates: _localizationsDelegates,
           localeResolutionCallback: widget.localeResolutionCallback,
-          localeListResolutionCallback: widget.localeListResolutionCallback,
+          localeListResolutionCallback:
+              widget.localeListResolutionCallback ??
+              (widget.localeResolutionCallback == null
+                  ? _resolveChineseScript
+                  : null),
           supportedLocales: widget.supportedLocales,
           showPerformanceOverlay: widget.showPerformanceOverlay,
           // checkerboardRasterCacheImages: widget.checkerboardRasterCacheImages,
@@ -505,7 +554,11 @@ class _ShadcnAppState extends State<ShadcnApp> {
       locale: widget.locale,
       localizationsDelegates: _localizationsDelegates,
       localeResolutionCallback: widget.localeResolutionCallback,
-      localeListResolutionCallback: widget.localeListResolutionCallback,
+      localeListResolutionCallback:
+          widget.localeListResolutionCallback ??
+          (widget.localeResolutionCallback == null
+              ? _resolveChineseScript
+              : null),
       supportedLocales: widget.supportedLocales,
       showPerformanceOverlay: widget.showPerformanceOverlay,
       showSemanticsDebugger: widget.showSemanticsDebugger,
@@ -532,27 +585,27 @@ class _ShadcnAppState extends State<ShadcnApp> {
     // otherwise Windows falls back per glyph from Segoe UI and can mix CJK fonts.
     final sans = theme.typography.sans;
     TextStyle? withAppFont(TextStyle? style) => style?.copyWith(
-          fontFamily: sans.fontFamily,
-          fontFamilyFallback: sans.fontFamilyFallback,
-          locale: sans.locale,
-        );
+      fontFamily: sans.fontFamily,
+      fontFamilyFallback: sans.fontFamilyFallback,
+      locale: sans.locale,
+    );
     m.TextTheme withAppFonts(m.TextTheme text) => m.TextTheme(
-          displayLarge: withAppFont(text.displayLarge),
-          displayMedium: withAppFont(text.displayMedium),
-          displaySmall: withAppFont(text.displaySmall),
-          headlineLarge: withAppFont(text.headlineLarge),
-          headlineMedium: withAppFont(text.headlineMedium),
-          headlineSmall: withAppFont(text.headlineSmall),
-          titleLarge: withAppFont(text.titleLarge),
-          titleMedium: withAppFont(text.titleMedium),
-          titleSmall: withAppFont(text.titleSmall),
-          bodyLarge: withAppFont(text.bodyLarge),
-          bodyMedium: withAppFont(text.bodyMedium),
-          bodySmall: withAppFont(text.bodySmall),
-          labelLarge: withAppFont(text.labelLarge),
-          labelMedium: withAppFont(text.labelMedium),
-          labelSmall: withAppFont(text.labelSmall),
-        );
+      displayLarge: withAppFont(text.displayLarge),
+      displayMedium: withAppFont(text.displayMedium),
+      displaySmall: withAppFont(text.displaySmall),
+      headlineLarge: withAppFont(text.headlineLarge),
+      headlineMedium: withAppFont(text.headlineMedium),
+      headlineSmall: withAppFont(text.headlineSmall),
+      titleLarge: withAppFont(text.titleLarge),
+      titleMedium: withAppFont(text.titleMedium),
+      titleSmall: withAppFont(text.titleSmall),
+      bodyLarge: withAppFont(text.bodyLarge),
+      bodyMedium: withAppFont(text.bodyMedium),
+      bodySmall: withAppFont(text.bodySmall),
+      labelLarge: withAppFont(text.labelLarge),
+      labelMedium: withAppFont(text.labelMedium),
+      labelSmall: withAppFont(text.labelSmall),
+    );
     return base.copyWith(
       textTheme: withAppFonts(base.textTheme),
       primaryTextTheme: withAppFonts(base.primaryTextTheme),
@@ -578,7 +631,8 @@ class _ShadcnAppState extends State<ShadcnApp> {
       child: m.Theme(
         data: widget.materialTheme ?? _createMaterialTheme(widget.theme),
         child: c.CupertinoTheme(
-          data: widget.cupertinoTheme ??
+          data:
+              widget.cupertinoTheme ??
               c.CupertinoThemeData(
                 brightness: widget.theme.brightness,
                 primaryColor: widget.theme.colorScheme.primary,
@@ -678,7 +732,8 @@ class ShadcnLayer extends StatelessWidget {
     var platformBrightness = MediaQuery.platformBrightnessOf(context);
     var mobileMode = isMobile(theme.platform);
     var hasShadcnApp = Data.maybeOf<_ShadcnAppState>(context) != null;
-    final activeTheme = themeMode == ThemeMode.dark ||
+    final activeTheme =
+        themeMode == ThemeMode.dark ||
             (themeMode == ThemeMode.system &&
                 platformBrightness == Brightness.dark)
         ? darkTheme ?? theme
@@ -686,65 +741,68 @@ class ShadcnLayer extends StatelessWidget {
     final scaledTheme = (scaling ?? AdaptiveScaler.defaultScaling(activeTheme))
         .scale(activeTheme);
     return OverlayManagerLayer(
-      menuHandler: menuHandler ??
+      menuHandler:
+          menuHandler ??
           (mobileMode
               ? const SheetOverlayHandler()
               : const PopoverOverlayHandler()),
-      popoverHandler: popoverHandler ??
+      popoverHandler:
+          popoverHandler ??
           (mobileMode
               ? const SheetOverlayHandler()
               : const PopoverOverlayHandler()),
-      tooltipHandler: tooltipHandler ??
+      tooltipHandler:
+          tooltipHandler ??
           (mobileMode
               ? const FixedTooltipOverlayHandler()
               : const PopoverOverlayHandler()),
       child: ShadcnAnimatedTheme(
         duration: kDefaultDuration,
         data: scaledTheme,
-        child: Builder(builder: (context) {
-          var theme = Theme.of(context);
-          var scrollViewInterceptor = ScrollViewInterceptor(
-            enabled: enableScrollInterception,
-            child: ShadcnSkeletonizerConfigLayer(
-              theme: theme,
-              child: DefaultTextStyle.merge(
-                style: theme.typography.sans.merge(theme.typography.base).copyWith(
-                  color: theme.colorScheme.foreground,
-                ),
-                child: IconTheme.merge(
-                  data: theme.iconTheme.medium.copyWith(
-                    color: theme.colorScheme.foreground,
-                  ),
-                  child: RecentColorsScope(
-                    initialRecentColors: initialRecentColors,
-                    maxRecentColors: maxRecentColors,
-                    onRecentColorsChanged: onRecentColorsChanged,
-                    child: EyeDropperLayer(
-                      child: KeyboardShortcutDisplayMapper(
-                        child: ToastLayer(
-                          child: builder != null
-                              ? Builder(
-                                  builder: (BuildContext context) {
-                                    return builder!(context, child);
-                                  },
-                                )
-                              : child ?? const SizedBox.shrink(),
+        child: Builder(
+          builder: (context) {
+            var theme = Theme.of(context);
+            var scrollViewInterceptor = ScrollViewInterceptor(
+              enabled: enableScrollInterception,
+              child: ShadcnSkeletonizerConfigLayer(
+                theme: theme,
+                child: DefaultTextStyle.merge(
+                  style: theme.typography.sans
+                      .merge(theme.typography.base)
+                      .copyWith(color: theme.colorScheme.foreground),
+                  child: IconTheme.merge(
+                    data: theme.iconTheme.medium.copyWith(
+                      color: theme.colorScheme.foreground,
+                    ),
+                    child: RecentColorsScope(
+                      initialRecentColors: initialRecentColors,
+                      maxRecentColors: maxRecentColors,
+                      onRecentColorsChanged: onRecentColorsChanged,
+                      child: EyeDropperLayer(
+                        child: KeyboardShortcutDisplayMapper(
+                          child: ToastLayer(
+                            child: builder != null
+                                ? Builder(
+                                    builder: (BuildContext context) {
+                                      return builder!(context, child);
+                                    },
+                                  )
+                                : child ?? const SizedBox.shrink(),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
-          if (!hasShadcnApp) {
-            return DataMessengerRoot(
-              child: scrollViewInterceptor,
             );
-          } else {
-            return scrollViewInterceptor;
-          }
-        }),
+            if (!hasShadcnApp) {
+              return DataMessengerRoot(child: scrollViewInterceptor);
+            } else {
+              return scrollViewInterceptor;
+            }
+          },
+        ),
       ),
     );
   }
@@ -782,10 +840,7 @@ class ShadcnAnimatedTheme extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (duration == Duration.zero) {
-      return Theme(
-        data: data,
-        child: child,
-      );
+      return Theme(data: data, child: child);
     }
     return AnimatedTheme(
       data: data,
@@ -802,10 +857,7 @@ class ShadcnAnimatedTheme extends StatelessWidget {
 /// by moving them along an arc path rather than a straight line.
 class ShadcnRectArcTween extends RectTween {
   /// Creates a rectangle arc tween.
-  ShadcnRectArcTween({
-    super.begin,
-    super.end,
-  });
+  ShadcnRectArcTween({super.begin, super.end});
 
   bool _dirty = true;
 
@@ -814,8 +866,9 @@ class ShadcnRectArcTween extends RectTween {
     assert(end != null);
     final Offset centersVector = end!.center - begin!.center;
     final _BorderRadiusCorner diagonal = _findMax<_BorderRadiusCorner>(
-        _allDiagonals,
-        (_BorderRadiusCorner d) => _diagonalSupport(centersVector, d));
+      _allDiagonals,
+      (_BorderRadiusCorner d) => _diagonalSupport(centersVector, d),
+    );
     _beginArc = ShadcnPointArcTween(
       begin: _cornerFor(begin!, diagonal.beginId),
       end: _cornerFor(end!, diagonal.beginId),
@@ -828,7 +881,8 @@ class ShadcnRectArcTween extends RectTween {
   }
 
   double _diagonalSupport(Offset centersVector, _BorderRadiusCorner diagonal) {
-    final Offset delta = _cornerFor(begin!, diagonal.endId) -
+    final Offset delta =
+        _cornerFor(begin!, diagonal.endId) -
         _cornerFor(begin!, diagonal.beginId);
     final double length = delta.distance;
     return centersVector.dx * delta.dx / length +
@@ -939,10 +993,7 @@ const double _kOnAxisDelta = 2.0;
 /// creating natural-looking animations.
 class ShadcnPointArcTween extends Tween<Offset> {
   /// Creates a point arc tween.
-  ShadcnPointArcTween({
-    super.begin,
-    super.end,
-  });
+  ShadcnPointArcTween({super.begin, super.end});
 
   bool _dirty = true;
 
@@ -977,8 +1028,10 @@ class ShadcnPointArcTween extends Tween<Offset> {
       } else {
         _radius =
             distanceFromAtoB * distanceFromAtoB / (c - end).distance / 2.0;
-        _center =
-            Offset(begin.dx, begin.dy + (end.dy - begin.dy).sign * _radius!);
+        _center = Offset(
+          begin.dx,
+          begin.dy + (end.dy - begin.dy).sign * _radius!,
+        );
         if (begin.dy < end.dy) {
           _beginAngle = -pi / 2.0;
           _endAngle = _beginAngle! + sweepAngle() * (end.dx - begin.dx).sign;
@@ -1112,24 +1165,19 @@ class ShadcnUI extends StatelessWidget {
   final Widget child;
 
   /// Creates a ShadcnUI widget.
-  const ShadcnUI({
-    super.key,
-    this.textStyle,
-    required this.child,
-  });
+  const ShadcnUI({super.key, this.textStyle, required this.child});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AnimatedDefaultTextStyle(
-      style: theme.typography.sans.merge(theme.typography.base).copyWith(
-            color: theme.colorScheme.foreground,
-          ).merge(textStyle),
+      style: theme.typography.sans
+          .merge(theme.typography.base)
+          .copyWith(color: theme.colorScheme.foreground)
+          .merge(textStyle),
       duration: kDefaultDuration,
       child: IconTheme(
-        data: IconThemeData(
-          color: theme.colorScheme.foreground,
-        ),
+        data: IconThemeData(color: theme.colorScheme.foreground),
         child: child,
       ),
     );
@@ -1139,9 +1187,7 @@ class ShadcnUI extends StatelessWidget {
 class _GlobalPointerListener extends c.StatefulWidget {
   final Widget child;
 
-  const _GlobalPointerListener({
-    required this.child,
-  });
+  const _GlobalPointerListener({required this.child});
 
   @override
   c.State<_GlobalPointerListener> createState() =>
@@ -1156,9 +1202,7 @@ class PointerData {
   final Offset position;
 
   /// Creates pointer data with the given position.
-  PointerData({
-    required this.position,
-  });
+  PointerData({required this.position});
 
   @override
   bool operator ==(Object other) {

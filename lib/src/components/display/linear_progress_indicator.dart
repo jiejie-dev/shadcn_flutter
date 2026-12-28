@@ -155,7 +155,12 @@ const int _kIndeterminateLinearDuration = 1800;
 ///   minHeight: 6.0,
 /// );
 /// ```
-class LinearProgressIndicator extends StatelessWidget {
+class LinearProgressIndicator extends StatelessWidget
+    implements Styleable<LinearProgressIndicatorTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final LinearProgressIndicatorTheme? theme;
+
   /// Animation curve constants for indeterminate progress motion.
   ///
   /// These curves define the precise timing and easing for the dual-line
@@ -249,6 +254,7 @@ class LinearProgressIndicator extends StatelessWidget {
   /// );
   /// ```
   const LinearProgressIndicator({
+    this.theme,
     super.key,
     this.value,
     this.backgroundColor,
@@ -263,9 +269,9 @@ class LinearProgressIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final directionality = Directionality.of(context);
-    final compTheme = ComponentTheme.maybeOf<LinearProgressIndicatorTheme>(
-      context,
-    );
+    final compTheme =
+        this.theme ??
+        ComponentTheme.maybeOf<LinearProgressIndicatorTheme>(context);
     final colorValue = styleValue(
       widgetValue: color,
       themeValue: compTheme?.color,

@@ -269,8 +269,15 @@ ToastOverlay showToast({
   CapturedData? data;
   _ToastLayerState? layer = Data.maybeFind<_ToastLayerState>(context);
   if (layer != null) {
-    themes = InheritedTheme.capture(from: context, to: layer.context);
-    data = Data.capture(from: context, to: layer.context);
+    // Overlay content can inherit the ToastLayer state through captured Data
+    // even though the layer's element is not an ancestor of this context.
+    // In that case, capture all the way to the root instead of passing an
+    // unrelated `to` context (which InheritedTheme/Data correctly reject).
+    final captureBoundary = _isAncestorContext(layer.context, context)
+        ? layer.context
+        : null;
+    themes = InheritedTheme.capture(from: context, to: captureBoundary);
+    data = Data.capture(from: context, to: captureBoundary);
   } else {
     layer = Data.maybeFindMessenger<_ToastLayerState>(context);
   }
@@ -287,6 +294,19 @@ ToastOverlay showToast({
     showDuration: showDuration,
   );
   return layer!.addEntry(entry);
+}
+
+bool _isAncestorContext(BuildContext ancestor, BuildContext context) {
+  if (identical(ancestor, context)) return true;
+  var found = false;
+  context.visitAncestorElements((element) {
+    if (identical(element, ancestor)) {
+      found = true;
+      return false;
+    }
+    return true;
+  });
+  return found;
 }
 
 /// Screen position enumeration for toast notification placement.
@@ -440,7 +460,11 @@ enum ExpandMode {
 ///   child: MyAppContent(),
 /// );
 /// ```
-class ToastLayer extends StatefulWidget {
+class ToastLayer extends StatefulWidget implements Styleable<ToastTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ToastTheme? theme;
+
   /// The child widget to wrap with toast functionality.
   ///
   /// Type: `Widget`, required. The main application content that will have
@@ -543,6 +567,7 @@ class ToastLayer extends StatefulWidget {
   /// );
   /// ```
   const ToastLayer({
+    this.theme,
     super.key,
     required this.child,
     this.maxStackedEntries = 3,
@@ -614,7 +639,8 @@ class _ToastLayerState extends State<ToastLayer> {
     final scaling = theme.scaling;
     final baseGap = theme.density.baseGap;
     final baseContainerPadding = theme.density.baseContainerPadding;
-    final compTheme = ComponentTheme.maybeOf<ToastTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<ToastTheme>(context);
     final maxStackedEntries =
         compTheme?.maxStackedEntries ?? widget.maxStackedEntries;
     final expandMode = compTheme?.expandMode ?? widget.expandMode;

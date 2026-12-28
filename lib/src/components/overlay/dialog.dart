@@ -146,7 +146,12 @@ class ModalBackdropTheme extends ComponentThemeData {
 ///   child: MyDialogContent(),
 /// )
 /// ```
-class ModalBackdrop extends StatelessWidget {
+class ModalBackdrop extends StatelessWidget
+    implements Styleable<ModalBackdropTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ModalBackdropTheme? theme;
+
   /// Determines if surface clipping should be enabled based on opacity.
   ///
   /// Returns `true` if [surfaceOpacity] is null or less than 1.0,
@@ -202,6 +207,7 @@ class ModalBackdrop extends StatelessWidget {
   /// )
   /// ```
   const ModalBackdrop({
+    this.theme,
     super.key,
     this.modal,
     this.surfaceClip,
@@ -214,7 +220,8 @@ class ModalBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<ModalBackdropTheme>(context);
+    final compTheme =
+        theme ?? ComponentTheme.maybeOf<ModalBackdropTheme>(context);
     final modal = styleValue(
         widgetValue: this.modal,
         themeValue: compTheme?.modal,

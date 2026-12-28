@@ -174,7 +174,11 @@ class MenubarTheme extends ComponentThemeData {
 ///   ],
 /// )
 /// ```
-class Menubar extends StatefulWidget {
+class Menubar extends StatefulWidget implements Styleable<MenubarTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final MenubarTheme? theme;
+
   /// List of menu items to display in the menubar.
   ///
   /// Type: `List<MenuItem>`. Each MenuItem represents a top-level menu that
@@ -232,6 +236,7 @@ class Menubar extends StatefulWidget {
   /// )
   /// ```
   const Menubar({
+    this.theme,
     super.key,
     this.popoverOffset,
     this.border = true,
@@ -250,7 +255,8 @@ class MenubarState extends State<Menubar> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final densityGap = theme.density.baseGap * theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<MenubarTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<MenubarTheme>(context);
     final bool border = compTheme?.border ?? widget.border;
     final borderColor = compTheme?.borderColor ?? theme.colorScheme.border;
     final backgroundColor =

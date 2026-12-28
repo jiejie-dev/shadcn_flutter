@@ -148,7 +148,11 @@ class CardImageTheme extends ComponentThemeData {
 ///   onPressed: () => print('Card tapped'),
 /// );
 /// ```
-class CardImage extends StatefulWidget {
+class CardImage extends StatefulWidget implements Styleable<CardImageTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final CardImageTheme? theme;
+
   /// The primary image widget to display.
   final Widget image;
 
@@ -225,6 +229,7 @@ class CardImage extends StatefulWidget {
   /// );
   /// ```
   const CardImage({
+    this.theme,
     super.key,
     required this.image,
     this.title,
@@ -260,7 +265,8 @@ class _CardImageState extends State<CardImage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<CardImageTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<CardImageTheme>(context);
     final style = styleValue(
         widgetValue: widget.style,
         themeValue: compTheme?.style,

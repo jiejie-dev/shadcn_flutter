@@ -25,6 +25,9 @@ class SelectTheme extends ComponentThemeData {
   /// Border radius for select items.
   final BorderRadiusGeometry? borderRadius;
 
+  /// Applies a state-aware decoration after resolving the border radius.
+  final WidgetStatePropertyDelegate<Decoration>? decoration;
+
   /// Padding inside select items.
   final EdgeInsetsGeometry? padding;
 
@@ -43,6 +46,7 @@ class SelectTheme extends ComponentThemeData {
     this.popoverAlignment,
     this.popoverAnchorAlignment,
     this.borderRadius,
+    this.decoration,
     this.padding,
     this.disableHoverEffect,
     this.canUnselect,
@@ -55,6 +59,7 @@ class SelectTheme extends ComponentThemeData {
     ValueGetter<AlignmentGeometry?>? popoverAlignment,
     ValueGetter<AlignmentGeometry?>? popoverAnchorAlignment,
     ValueGetter<BorderRadiusGeometry?>? borderRadius,
+    ValueGetter<WidgetStatePropertyDelegate<Decoration>?>? decoration,
     ValueGetter<EdgeInsetsGeometry?>? padding,
     ValueGetter<bool?>? disableHoverEffect,
     ValueGetter<bool?>? canUnselect,
@@ -68,6 +73,7 @@ class SelectTheme extends ComponentThemeData {
       popoverAnchorAlignment: popoverAnchorAlignment == null
           ? this.popoverAnchorAlignment
           : popoverAnchorAlignment(),
+      decoration: decoration == null ? this.decoration : decoration(),
       borderRadius: borderRadius == null ? this.borderRadius : borderRadius(),
       padding: padding == null ? this.padding : padding(),
       disableHoverEffect: disableHoverEffect == null
@@ -85,6 +91,7 @@ class SelectTheme extends ComponentThemeData {
         other.popupConstraints == popupConstraints &&
         other.popoverAlignment == popoverAlignment &&
         other.popoverAnchorAlignment == popoverAnchorAlignment &&
+        other.decoration == decoration &&
         other.borderRadius == borderRadius &&
         other.padding == padding &&
         other.disableHoverEffect == disableHoverEffect &&
@@ -94,15 +101,16 @@ class SelectTheme extends ComponentThemeData {
 
   @override
   int get hashCode => Object.hash(
-        popupConstraints,
-        popoverAlignment,
-        popoverAnchorAlignment,
-        borderRadius,
-        padding,
-        disableHoverEffect,
-        canUnselect,
-        autoClosePopover,
-      );
+    popupConstraints,
+    popoverAlignment,
+    popoverAnchorAlignment,
+    borderRadius,
+    decoration,
+    padding,
+    disableHoverEffect,
+    canUnselect,
+    autoClosePopover,
+  );
 }
 
 /// Controller for managing [ControlledSelect] state programmatically.
@@ -176,7 +184,11 @@ class SelectController<T> extends ValueNotifier<T?>
 /// )
 /// ```
 class ControlledSelect<T> extends StatelessWidget
-    with ControlledComponent<T?>, SelectBase<T> {
+    with ControlledComponent<T?>, SelectBase<T>
+    implements Styleable<SelectTheme> {
+  @override
+  final SelectTheme? theme;
+
   @override
   final T? initialValue;
   @override
@@ -200,6 +212,9 @@ class ControlledSelect<T> extends StatelessWidget
   final PopoverConstraint popupWidthConstraint;
   @override
   final BorderRadiusGeometry? borderRadius;
+
+  /// Applies a state-aware decoration after resolving the border radius.
+  final WidgetStatePropertyDelegate<Decoration>? decoration;
   @override
   final EdgeInsetsGeometry? padding;
   @override
@@ -263,6 +278,7 @@ class ControlledSelect<T> extends StatelessWidget
   /// )
   /// ```
   const ControlledSelect({
+    this.theme,
     super.key,
     this.controller,
     this.onChanged,
@@ -275,6 +291,7 @@ class ControlledSelect<T> extends StatelessWidget
     this.popupConstraints,
     this.popupWidthConstraint = PopoverConstraint.anchorFixedSize,
     this.borderRadius,
+    this.decoration,
     this.padding,
     this.popoverAlignment = Alignment.topCenter,
     this.popoverAnchorAlignment,
@@ -301,7 +318,9 @@ class ControlledSelect<T> extends StatelessWidget
           popupConstraints: popupConstraints,
           popupWidthConstraint: popupWidthConstraint,
           value: data.value,
+          theme: theme,
           borderRadius: borderRadius,
+          decoration: decoration,
           padding: padding,
           popoverAlignment: popoverAlignment,
           popoverAnchorAlignment: popoverAnchorAlignment,
@@ -398,7 +417,11 @@ class MultiSelectController<T> extends SelectController<Iterable<T>> {
 /// )
 /// ```
 class ControlledMultiSelect<T> extends StatelessWidget
-    with ControlledComponent<Iterable<T>?>, SelectBase<Iterable<T>> {
+    with ControlledComponent<Iterable<T>?>, SelectBase<Iterable<T>>
+    implements Styleable<SelectTheme> {
+  @override
+  final SelectTheme? theme;
+
   @override
   final Iterable<T>? initialValue;
   @override
@@ -422,6 +445,9 @@ class ControlledMultiSelect<T> extends StatelessWidget
   final PopoverConstraint popupWidthConstraint;
   @override
   final BorderRadiusGeometry? borderRadius;
+
+  /// Applies a state-aware decoration after resolving the border radius.
+  final WidgetStatePropertyDelegate<Decoration>? decoration;
   @override
   final EdgeInsetsGeometry? padding;
   @override
@@ -496,6 +522,7 @@ class ControlledMultiSelect<T> extends StatelessWidget
   /// )
   /// ```
   const ControlledMultiSelect({
+    this.theme,
     super.key,
     this.controller,
     this.onChanged,
@@ -508,6 +535,7 @@ class ControlledMultiSelect<T> extends StatelessWidget
     this.popupConstraints,
     this.popupWidthConstraint = PopoverConstraint.anchorFixedSize,
     this.borderRadius,
+    this.decoration,
     this.padding,
     this.popoverAlignment = Alignment.topCenter,
     this.popoverAnchorAlignment,
@@ -534,7 +562,9 @@ class ControlledMultiSelect<T> extends StatelessWidget
       constraints: constraints,
       popupConstraints: popupConstraints,
       popupWidthConstraint: popupWidthConstraint,
+      theme: theme,
       borderRadius: borderRadius,
+      decoration: decoration,
       padding: padding,
       popoverAlignment: popoverAlignment,
       popoverAnchorAlignment: popoverAnchorAlignment,
@@ -925,7 +955,12 @@ mixin SelectBase<T> {
 ///   ),
 /// );
 /// ```
-class Select<T> extends StatefulWidget with SelectBase<T> {
+class Select<T> extends StatefulWidget
+    with SelectBase<T>
+    implements Styleable<SelectTheme> {
+  @override
+  final SelectTheme? theme;
+
   /// Default maximum height for select popups in logical pixels.
   static const kDefaultSelectMaxHeight = 240.0;
   @override
@@ -948,6 +983,9 @@ class Select<T> extends StatefulWidget with SelectBase<T> {
 
   @override
   final BorderRadiusGeometry? borderRadius;
+
+  /// Applies a state-aware decoration after resolving the border radius.
+  final WidgetStatePropertyDelegate<Decoration>? decoration;
   @override
   final EdgeInsetsGeometry? padding;
   @override
@@ -1003,6 +1041,7 @@ class Select<T> extends StatefulWidget with SelectBase<T> {
   /// - [popup] (SelectPopupBuilder): Required builder for popup content
   /// - [itemBuilder] (`SelectValueBuilder<T>`): Required builder for selected value display
   const Select({
+    this.theme,
     super.key,
     this.onChanged,
     this.placeholder,
@@ -1014,6 +1053,7 @@ class Select<T> extends StatefulWidget with SelectBase<T> {
     this.value,
     this.disableHoverEffect = false,
     this.borderRadius,
+    this.decoration,
     this.padding,
     this.popoverAlignment = Alignment.topCenter,
     this.popoverAnchorAlignment,
@@ -1052,12 +1092,15 @@ class SelectState<T> extends State<Select<T>>
   final PopoverController _popoverController = PopoverController();
   late ValueNotifier<T?> _valueNotifier;
 
-  SelectTheme? _theme;
+  WidgetStatePropertyDelegate<Decoration>? get _decoration =>
+      widget.decoration ?? _theme?.decoration;
+  SelectTheme? get _theme => widget.theme ?? _inheritedTheme;
+  SelectTheme? _inheritedTheme;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _theme = ComponentTheme.maybeOf<SelectTheme>(context);
+    _inheritedTheme = ComponentTheme.maybeOf<SelectTheme>(context);
   }
 
   BoxConstraints? get _popupConstraints => styleValue(
@@ -1161,12 +1204,15 @@ class SelectState<T> extends State<Select<T>>
     super.dispose();
   }
 
-  BoxDecoration _overrideBorderRadius(
+  Decoration _overrideDecoration(
     BuildContext context,
     Set<WidgetState> states,
     Decoration value,
   ) {
-    return (value as BoxDecoration).copyWith(borderRadius: _borderRadius);
+    final result = _borderRadius != null && value is BoxDecoration
+        ? value.copyWith(borderRadius: _borderRadius)
+        : value;
+    return _decoration?.call(context, states, result) ?? result;
   }
 
   bool _onChanged(Object? value, bool selected) {
@@ -1212,7 +1258,9 @@ class SelectState<T> extends State<Select<T>>
             disableHoverEffect: _disableHoverEffect,
             focusNode: _focusNode,
             style: baseStyle.copyWith(
-              decoration: _borderRadius != null ? _overrideBorderRadius : null,
+              decoration: _borderRadius != null || _decoration != null
+                  ? _overrideDecoration
+                  : null,
               padding: (_, states, value) => EdgeInsets.zero,
             ),
             onPressed: widget.onChanged == null
@@ -1417,7 +1465,12 @@ class MultiSelectChip extends StatelessWidget {
 ///   multiItemBuilder: (context, item) => Text(item),
 /// )
 /// ```
-class MultiSelect<T> extends StatelessWidget with SelectBase<Iterable<T>> {
+class MultiSelect<T> extends StatelessWidget
+    with SelectBase<Iterable<T>>
+    implements Styleable<SelectTheme> {
+  @override
+  final SelectTheme? theme;
+
   @override
   final ValueChanged<Iterable<T>?>?
       onChanged; // if null, then it's a disabled combobox
@@ -1439,6 +1492,9 @@ class MultiSelect<T> extends StatelessWidget with SelectBase<Iterable<T>> {
 
   @override
   final BorderRadiusGeometry? borderRadius;
+
+  /// Applies a state-aware decoration after resolving the border radius.
+  final WidgetStatePropertyDelegate<Decoration>? decoration;
   @override
   final EdgeInsetsGeometry? padding;
   @override
@@ -1501,6 +1557,7 @@ class MultiSelect<T> extends StatelessWidget with SelectBase<Iterable<T>> {
   /// - [popup] (SelectPopupBuilder): Required builder for popup content
   /// - [itemBuilder] (`SelectValueBuilder<T>`): Required builder for individual chip items
   const MultiSelect({
+    this.theme,
     super.key,
     this.onChanged,
     this.placeholder,
@@ -1512,6 +1569,7 @@ class MultiSelect<T> extends StatelessWidget with SelectBase<Iterable<T>> {
     required this.value,
     this.disableHoverEffect = false,
     this.borderRadius,
+    this.decoration,
     this.padding,
     this.popoverAlignment = Alignment.topCenter,
     this.popoverAnchorAlignment,
@@ -1557,7 +1615,9 @@ class MultiSelect<T> extends StatelessWidget with SelectBase<Iterable<T>> {
       popupConstraints: popupConstraints,
       popupWidthConstraint: popupWidthConstraint,
       value: value,
+      theme: theme,
       borderRadius: borderRadius,
+      decoration: decoration,
       padding: padding,
       popoverAlignment: popoverAlignment,
       popoverAnchorAlignment: popoverAnchorAlignment,
@@ -1696,11 +1756,11 @@ class SelectPopup<T> extends StatefulWidget {
     this.autoClose,
     this.canUnselect,
     this.enableSearch = true,
+    this.shrinkWrap = false,
     this.errorBuilder,
     this.scrollController,
-  })  : items = null,
-        shrinkWrap = false,
-        disableVirtualization = false;
+  }) : items = null,
+       disableVirtualization = false;
 
   /// Creates a select popup with static items.
   const SelectPopup({
@@ -1756,6 +1816,9 @@ mixin SelectPopupHandle {
   /// Checks if the given value is currently selected.
   bool isSelected(Object? value);
 
+  /// Dismisses this popup, optionally returning a result.
+  void close([Object? value]);
+
   /// Updates the selection state for the given value.
   void selectItem(Object? value, bool selected);
 
@@ -1810,6 +1873,9 @@ class _SelectPopupState<T> extends State<SelectPopup<T>>
   bool isSelected(Object? value) {
     return _selectData?.isSelected(value) ?? false;
   }
+
+  @override
+  void close([Object? value]) => closeOverlay(context, value);
 
   @override
   void selectItem(Object? value, bool selected) {

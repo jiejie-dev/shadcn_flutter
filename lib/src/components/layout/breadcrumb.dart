@@ -102,7 +102,11 @@ class _SlashSeparator extends StatelessWidget {
 ///   ],
 /// );
 /// ```
-class Breadcrumb extends StatelessWidget {
+class Breadcrumb extends StatelessWidget implements Styleable<BreadcrumbTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final BreadcrumbTheme? theme;
+
   /// Default arrow separator widget (>).
   ///
   /// Can be used as the [separator] parameter for arrow-style navigation.
@@ -151,6 +155,7 @@ class Breadcrumb extends StatelessWidget {
   /// )
   /// ```
   const Breadcrumb({
+    this.theme,
     super.key,
     required this.children,
     this.separator,
@@ -159,7 +164,7 @@ class Breadcrumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<BreadcrumbTheme>(context);
+    final compTheme = theme ?? ComponentTheme.maybeOf<BreadcrumbTheme>(context);
     final sep = separator ?? compTheme?.separator ?? Breadcrumb.arrowSeparator;
     final pad = styleValue(
       widgetValue: padding,

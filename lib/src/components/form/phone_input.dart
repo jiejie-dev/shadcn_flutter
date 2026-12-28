@@ -179,7 +179,11 @@ class PhoneInputTheme extends ComponentThemeData {
 ///   searchPlaceholder: Text('Search countries...'),
 /// );
 /// ```
-class PhoneInput extends StatefulWidget {
+class PhoneInput extends StatefulWidget implements Styleable<PhoneInputTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final PhoneInputTheme? theme;
+
   /// The default country to display when no initial value is provided.
   ///
   /// If both [initialCountry] and [initialValue] are null, defaults to
@@ -270,6 +274,7 @@ class PhoneInput extends StatefulWidget {
   /// );
   /// ```
   const PhoneInput({
+    this.theme,
     super.key,
     this.initialCountry,
     this.initialValue,
@@ -344,7 +349,8 @@ class _PhoneInputState extends State<PhoneInput>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final componentTheme = ComponentTheme.maybeOf<PhoneInputTheme>(context);
+    final componentTheme =
+        widget.theme ?? ComponentTheme.maybeOf<PhoneInputTheme>(context);
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -892,6 +892,18 @@ abstract class InputFeatureState<T extends InputFeature> {
     assert(attached, 'Feature not attached');
     _inputState!._setStateFeature(fn);
   }
+
+  /// Changes the text of the attached text field.
+  ///
+  /// Parameters:
+  /// - [value] (`String`, required): The new text value.
+  /// - [submit] (`bool`, optional): Whether to submit the form after changing the text.
+  ///
+  /// Throws: AssertionError if feature is not attached.
+  void changeText(String value, {bool submit = false}) {
+    assert(attached, 'Feature not attached');
+    _inputState!.changeText(value, submit: submit);
+  }
 }
 
 class _TextFieldSelectionGestureDetectorBuilder
@@ -1482,6 +1494,10 @@ abstract class TextInputStatefulWidget extends StatefulWidget with TextInput {
     ValueGetter<bool>? skipInputFeatureFocusTraversal,
   }) {
     return TextField(
+      theme: switch (this) {
+        TextField(:final theme) => theme,
+        _ => null,
+      },
       key: key == null ? this.key : key(),
       groupId: groupId == null ? this.groupId : groupId(),
       controller: controller == null ? this.controller : controller(),
@@ -1660,7 +1676,11 @@ abstract class TextInputStatefulWidget extends StatefulWidget with TextInput {
 ///   onChanged: (text) => _handleTextChange(text),
 /// );
 /// ```
-class TextField extends TextInputStatefulWidget {
+class TextField extends TextInputStatefulWidget
+    implements Styleable<TextFieldTheme> {
+  @override
+  final TextFieldTheme? theme;
+
   /// Returns a native platform context menu builder.
   ///
   /// Uses the platform's default text selection toolbar.
@@ -1759,6 +1779,7 @@ class TextField extends TextInputStatefulWidget {
   ///
   /// See [TextInputStatefulWidget] and [TextInput] for parameter details.
   const TextField({
+    this.theme,
     super.key,
     super.groupId,
     super.controller,
@@ -2088,11 +2109,16 @@ class TextFieldState extends State<TextField>
     } else {
       widget.controller!.addListener(_handleControllerChanged);
     }
+    // The restorable controller is registered after initState.
+    final initial =
+        widget.controller?.value ??
+        TextEditingValue(text: widget.initialValue ?? '');
+    _effectiveText.value = initial.text;
+    _effectiveSelection.value = initial.selection;
+    formValue = initial.text.isEmpty ? null : initial.text;
     _effectiveFocusNode.canRequestFocus = widget.enabled;
     _effectiveFocusNode.addListener(_handleFocusChanged);
     _statesController = widget.statesController ?? WidgetStatesController();
-    String effectiveText = widget.controller?.text ?? widget.initialValue ?? '';
-    formValue = effectiveText.isEmpty ? null : effectiveText;
     for (final feature in widget.features) {
       final state = feature.createState();
       state._attached = _AttachedInputFeature(feature, state);
@@ -2215,6 +2241,7 @@ class TextFieldState extends State<TextField>
     for (final attached in _attachedFeatures) {
       attached.state.dispose();
     }
+    widget.controller?.removeListener(_handleControllerChanged);
     _effectiveFocusNode.removeListener(_handleFocusChanged);
     _focusNode?.dispose();
     _controller?.dispose();
@@ -2459,6 +2486,7 @@ class TextFieldState extends State<TextField>
             // if needed.
             Expanded(
               child: Stack(
+                clipBehavior: Clip.hardEdge,
                 // Ideally this should be baseline aligned. However that comes at
                 // the cost of the ability to compute the intrinsic dimensions of
                 // this widget.
@@ -2540,6 +2568,23 @@ class TextFieldState extends State<TextField>
 
     for (final attached in _attachedFeatures) {
       attached.state.onTextChanged(value);
+    }
+  }
+
+  /// Changes the text of the text field.
+  ///
+  /// [value] The new text for the text field.
+  /// [submit] Whether to submit the text field after changing the text.
+  void changeText(String value, {bool submit = false}) {
+    if (value != effectiveController.text) {
+      effectiveController.value = TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
+      );
+      _onChanged(value);
+    }
+    if (submit) {
+      widget.onSubmitted?.call(value);
     }
   }
 
@@ -2716,7 +2761,8 @@ class TextFieldState extends State<TextField>
   Widget _buildDecorated(BuildContext context) {
     var widget = this.widget;
     final ThemeData theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<TextFieldTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<TextFieldTheme>(context);
     assert(debugCheckHasDirectionality(context));
     final TextEditingController controller = effectiveController;
 

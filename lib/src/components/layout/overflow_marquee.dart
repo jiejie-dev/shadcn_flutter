@@ -132,7 +132,12 @@ class OverflowMarqueeTheme extends ComponentThemeData {
 ///   ),
 /// )
 /// ```
-class OverflowMarquee extends StatefulWidget {
+class OverflowMarquee extends StatefulWidget
+    implements Styleable<OverflowMarqueeTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final OverflowMarqueeTheme? theme;
+
   /// The child widget to display and potentially scroll.
   final Widget child;
 
@@ -190,6 +195,7 @@ class OverflowMarquee extends StatefulWidget {
   /// )
   /// ```
   const OverflowMarquee({
+    this.theme,
     super.key,
     required this.child,
     this.direction,
@@ -231,7 +237,8 @@ class _OverflowMarqueeState extends State<OverflowMarquee>
   @override
   Widget build(BuildContext context) {
     final textDirection = Directionality.of(context);
-    final compTheme = ComponentTheme.maybeOf<OverflowMarqueeTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<OverflowMarqueeTheme>(context);
     final direction = styleValue(
         widgetValue: widget.direction,
         themeValue: compTheme?.direction,

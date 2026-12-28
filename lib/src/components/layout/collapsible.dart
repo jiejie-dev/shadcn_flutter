@@ -184,7 +184,12 @@ class CollapsibleTheme extends ComponentThemeData {
 /// ```
 ///
 /// For more information, visit: https://sunarya-thito.github.io/shadcn_flutter/#/components/collapsible
-class Collapsible extends StatefulWidget {
+class Collapsible extends StatefulWidget
+    implements Styleable<CollapsibleTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final CollapsibleTheme? theme;
+
   /// The child widgets to display in the collapsible container.
   ///
   /// Typically includes a [CollapsibleTrigger] as the first child, followed by
@@ -245,6 +250,7 @@ class Collapsible extends StatefulWidget {
   ///
   /// For more information, visit: https://sunarya-thito.github.io/shadcn_flutter/#/components/collapsible
   const Collapsible({
+    this.theme,
     super.key,
     required this.children,
     this.isExpanded,
@@ -288,7 +294,8 @@ class CollapsibleState extends State<Collapsible> {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<CollapsibleTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<CollapsibleTheme>(context);
 
     return Data.inherit(
       data:
@@ -364,7 +371,12 @@ class CollapsibleStateData {
 ///   ),
 /// );
 /// ```
-class CollapsibleTrigger extends StatelessWidget {
+class CollapsibleTrigger extends StatelessWidget
+    implements Styleable<CollapsibleTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final CollapsibleTheme? theme;
+
   /// The content widget to display within the trigger.
   ///
   /// Typically contains text, icons, or other UI elements that describe what
@@ -389,7 +401,7 @@ class CollapsibleTrigger extends StatelessWidget {
   ///   child: Text('Click to toggle content'),
   /// );
   /// ```
-  const CollapsibleTrigger({super.key, required this.child});
+  const CollapsibleTrigger({this.theme, super.key, required this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -399,22 +411,24 @@ class CollapsibleTrigger extends StatelessWidget {
     final densityContentPadding = theme.density.baseContentPadding * scaling;
     final state = Data.of<CollapsibleStateData>(context);
 
-    final compTheme = ComponentTheme.maybeOf<CollapsibleTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<CollapsibleTheme>(context);
 
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Expanded(child: child.small().semiBold()),
-      Gap(compTheme?.iconGap ?? densityGap * 2),
-      GhostButton(
-        onPressed: state.handleTap,
-        child: Icon(
-          state.isExpanded
-              ? compTheme?.iconExpanded ?? Icons.unfold_less
-              : compTheme?.iconCollapsed ?? Icons.unfold_more,
-        ).iconXSmall(),
-      ),
-    ]).withPadding(
-      horizontal: compTheme?.padding ?? densityContentPadding,
-    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Expanded(child: child.small().semiBold()),
+        Gap(compTheme?.iconGap ?? densityGap * 2),
+        GhostButton(
+          onPressed: state.handleTap,
+          child: Icon(
+            state.isExpanded
+                ? compTheme?.iconExpanded ?? Icons.unfold_less
+                : compTheme?.iconCollapsed ?? Icons.unfold_more,
+          ).iconXSmall(),
+        ),
+      ],
+    ).withPadding(horizontal: compTheme?.padding ?? densityContentPadding);
   }
 }
 

@@ -107,7 +107,11 @@ class MenuPopupTheme extends ComponentThemeData {
 /// - [MenuPopupTheme] for theming options
 /// - [MenuItem] for individual menu items
 /// - [DropdownMenu] for complete dropdown menu implementation
-class MenuPopup extends StatelessWidget {
+class MenuPopup extends StatelessWidget implements Styleable<MenuPopupTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final MenuPopupTheme? theme;
+
   /// Opacity of the surface blur effect.
   ///
   /// Controls the transparency of the backdrop blur. Higher values make
@@ -156,6 +160,7 @@ class MenuPopup extends StatelessWidget {
   /// - [borderColor]: Border color
   /// - [borderRadius]: Corner radius
   const MenuPopup({
+    this.theme,
     super.key,
     this.surfaceOpacity,
     this.surfaceBlur,
@@ -183,7 +188,8 @@ class MenuPopup extends StatelessWidget {
     final densityGap = theme.density.baseGap * theme.scaling;
     final densityContentPadding =
         theme.density.baseContentPadding * theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<MenuPopupTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<MenuPopupTheme>(context);
     final isSheetOverlay = SheetOverlayHandler.isSheetOverlay(context);
     final isDialogOverlay = DialogOverlayHandler.isDialogOverlay(context);
     final pad = styleValue(

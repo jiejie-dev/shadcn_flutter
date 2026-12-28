@@ -110,7 +110,11 @@ class AlertTheme extends ComponentThemeData {
 ///   ),
 /// );
 /// ```
-class Alert extends StatelessWidget {
+class Alert extends StatelessWidget implements Styleable<AlertTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final AlertTheme? theme;
+
   /// Optional leading widget, typically an icon.
   ///
   /// Type: `Widget?`. Displayed at the start of the alert layout.
@@ -161,6 +165,7 @@ class Alert extends StatelessWidget {
   /// );
   /// ```
   const Alert({
+    this.theme,
     super.key,
     this.leading,
     this.title,
@@ -189,6 +194,7 @@ class Alert extends StatelessWidget {
   /// );
   /// ```
   const Alert.destructive({
+    this.theme,
     super.key,
     this.leading,
     this.title,
@@ -199,7 +205,7 @@ class Alert extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<AlertTheme>(context);
+    final compTheme = this.theme ?? ComponentTheme.maybeOf<AlertTheme>(context);
     final scaling = theme.scaling;
     final densityContentPadding = theme.density.baseContentPadding * scaling;
     var scheme = theme.colorScheme;

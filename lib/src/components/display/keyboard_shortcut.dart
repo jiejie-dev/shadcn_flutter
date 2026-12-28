@@ -180,7 +180,12 @@ class _KeyboardShortcutDisplayMapperState
 ///   spacing: 4.0,
 /// )
 /// ```
-class KeyboardDisplay extends StatelessWidget {
+class KeyboardDisplay extends StatelessWidget
+    implements Styleable<KeyboardShortcutTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final KeyboardShortcutTheme? theme;
+
   /// List of keyboard keys to display when using direct key specification.
   final List<LogicalKeyboardKey>? _keys;
 
@@ -211,6 +216,7 @@ class KeyboardDisplay extends StatelessWidget {
   /// )
   /// ```
   const KeyboardDisplay({
+    this.theme,
     super.key,
     required List<LogicalKeyboardKey> keys,
     this.spacing,
@@ -235,6 +241,7 @@ class KeyboardDisplay extends StatelessWidget {
   /// )
   /// ```
   const KeyboardDisplay.fromActivator({
+    this.theme,
     super.key,
     required ShortcutActivator activator,
     this.spacing,
@@ -244,7 +251,8 @@ class KeyboardDisplay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<KeyboardShortcutTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<KeyboardShortcutTheme>(context);
     var keys = _keys ?? shortcutActivatorToKeySet(_activator!);
     final spacing = styleValue(
         widgetValue: this.spacing,
@@ -276,7 +284,12 @@ class KeyboardDisplay extends StatelessWidget {
 ///   padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
 /// )
 /// ```
-class KeyboardKeyDisplay extends StatelessWidget {
+class KeyboardKeyDisplay extends StatelessWidget
+    implements Styleable<KeyboardShortcutTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final KeyboardShortcutTheme? theme;
+
   /// The keyboard key to display.
   ///
   /// Specifies which keyboard key should be rendered. The display
@@ -314,6 +327,7 @@ class KeyboardKeyDisplay extends StatelessWidget {
   /// )
   /// ```
   const KeyboardKeyDisplay({
+    this.theme,
     super.key,
     required this.keyboardKey,
     this.padding,
@@ -325,13 +339,14 @@ class KeyboardKeyDisplay extends StatelessWidget {
     final displayMapper = Data.of<KeyboardShortcutDisplayHandle>(context);
     final theme = Theme.of(context);
     final directionality = Directionality.of(context);
-    final compTheme = ComponentTheme.maybeOf<KeyboardShortcutTheme>(context);
-    final padding = styleValue(
-                widgetValue: this.padding,
-                themeValue: compTheme?.keyPadding,
-                defaultValue:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 4))
-            .resolve(directionality) *
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<KeyboardShortcutTheme>(context);
+    final padding =
+        styleValue(
+          widgetValue: this.padding,
+          themeValue: compTheme?.keyPadding,
+          defaultValue: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        ).resolve(directionality) *
         theme.scaling;
     return Card(
       padding: padding,

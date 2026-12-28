@@ -125,7 +125,11 @@ class BasicTheme extends ComponentThemeData {
 ///   trailing: Icon(Icons.chevron_right),
 /// )
 /// ```
-class Basic extends StatelessWidget {
+class Basic extends StatelessWidget implements Styleable<BasicTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final BasicTheme? theme;
+
   /// Leading widget, typically an icon or avatar.
   final Widget? leading;
 
@@ -170,6 +174,7 @@ class Basic extends StatelessWidget {
 
   /// Creates a [Basic] layout widget.
   const Basic({
+    this.theme,
     super.key,
     this.leading,
     this.title,
@@ -194,7 +199,7 @@ class Basic extends StatelessWidget {
     final densityGap = theme.density.baseGap * scaling;
     final densityContainerPadding =
         theme.density.baseContainerPadding * scaling;
-    final compTheme = ComponentTheme.maybeOf<BasicTheme>(context);
+    final compTheme = this.theme ?? ComponentTheme.maybeOf<BasicTheme>(context);
     final padding = styleValue(
         widgetValue: this.padding,
         themeValue: compTheme?.padding,
@@ -324,7 +329,11 @@ Widget _basicRow({
 ///   subtitle: Text('Custom styled subtitle', style: myStyle),
 /// )
 /// ```
-class BasicLayout extends StatelessWidget {
+class BasicLayout extends StatelessWidget implements Styleable<BasicTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final BasicTheme? theme;
+
   /// Leading widget, typically an icon or avatar.
   final Widget? leading;
 
@@ -366,6 +375,7 @@ class BasicLayout extends StatelessWidget {
 
   /// Creates a [BasicLayout] widget.
   const BasicLayout({
+    this.theme,
     super.key,
     this.leading,
     this.title,
@@ -386,7 +396,7 @@ class BasicLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<BasicTheme>(context);
+    final compTheme = this.theme ?? ComponentTheme.maybeOf<BasicTheme>(context);
     final contentSpacing = styleValue(
         widgetValue: this.contentSpacing,
         themeValue: compTheme?.contentSpacing,

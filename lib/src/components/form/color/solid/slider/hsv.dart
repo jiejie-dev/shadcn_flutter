@@ -1,4 +1,5 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter/src/components/form/color/solid/slider/color_field.dart';
 
 /// A slider widget for adjusting HSV color components.
 ///
@@ -419,6 +420,55 @@ class _HSVColorSliderState extends State<HSVColorSlider> {
   }
 }
 
+/// Which axis each HSV channel runs along for a given slider type.
+///
+/// For the two-channel types the first channel in the name runs down the field
+/// and the second runs across it; [HSVColorSliderPainter.reverse] swaps them.
+/// Single-channel types run down the field unless reversed. Channels that do
+/// not appear in the type are held constant.
+class _HSVAxes {
+  final ColorFieldAxis hue;
+  final ColorFieldAxis saturation;
+  final ColorFieldAxis value;
+  final ColorFieldAxis alpha;
+
+  const _HSVAxes({
+    this.hue = ColorFieldAxis.none,
+    this.saturation = ColorFieldAxis.none,
+    this.value = ColorFieldAxis.none,
+    this.alpha = ColorFieldAxis.none,
+  });
+
+  factory _HSVAxes.of(HSVColorSliderType type, bool reverse) {
+    final first = reverse ? ColorFieldAxis.horizontal : ColorFieldAxis.vertical;
+    final second = reverse
+        ? ColorFieldAxis.vertical
+        : ColorFieldAxis.horizontal;
+    switch (type) {
+      case HSVColorSliderType.hueSat:
+        return _HSVAxes(hue: first, saturation: second);
+      case HSVColorSliderType.hueVal:
+        return _HSVAxes(hue: first, value: second);
+      case HSVColorSliderType.hueAlpha:
+        return _HSVAxes(hue: first, alpha: second);
+      case HSVColorSliderType.satVal:
+        return _HSVAxes(saturation: first, value: second);
+      case HSVColorSliderType.satAlpha:
+        return _HSVAxes(saturation: first, alpha: second);
+      case HSVColorSliderType.valAlpha:
+        return _HSVAxes(value: first, alpha: second);
+      case HSVColorSliderType.hue:
+        return _HSVAxes(hue: first);
+      case HSVColorSliderType.sat:
+        return _HSVAxes(saturation: first);
+      case HSVColorSliderType.val:
+        return _HSVAxes(value: first);
+      case HSVColorSliderType.alpha:
+        return _HSVAxes(alpha: first);
+    }
+  }
+}
+
 /// A custom painter for rendering HSV color slider gradients.
 ///
 /// [HSVColorSliderPainter] draws the gradient background for HSV color sliders,
@@ -443,345 +493,20 @@ class HSVColorSliderPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // disable anti-aliasing
-    var pp = Paint();
-    pp.isAntiAlias = false;
-    pp.style = PaintingStyle.fill;
-    var canvasHeight = size.height;
-    var canvasWidth = size.width;
-    if (sliderType == HSVColorSliderType.hueSat) {
-      // if reverse, then its sat hue
-      if (reverse) {
-        double width = canvasWidth / 360;
-        double height = canvasHeight / 100;
-        // vertical for hue and horizontal for saturation
-        for (var i = 0; i < 360; i++) {
-          for (var j = 0; j < 100; j++) {
-            final result =
-                HSVColor.fromAHSV(1, i.toDouble(), j / 100, color.value);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      } else {
-        double width = canvasWidth / 100;
-        double height = canvasHeight / 360;
-        // horizontal for hue and vertical for saturation
-        for (var i = 0; i < 100; i++) {
-          for (var j = 0; j < 360; j++) {
-            final result =
-                HSVColor.fromAHSV(1, j.toDouble(), i / 100, color.value);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      }
-    } else if (sliderType == HSVColorSliderType.hueVal) {
-      // if reverse, then its val hue
-      if (reverse) {
-        double width = canvasWidth / 360;
-        double height = canvasHeight / 100;
-        // vertical for hue and horizontal for value
-        for (var i = 0; i < 360; i++) {
-          for (var j = 0; j < 100; j++) {
-            final result =
-                HSVColor.fromAHSV(1, i.toDouble(), color.saturation, j / 100.0);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      } else {
-        double width = canvasWidth / 100;
-        double height = canvasHeight / 360;
-        // horizontal for hue and vertical for value
-        for (var i = 0; i < 100; i++) {
-          for (var j = 0; j < 360; j++) {
-            final result =
-                HSVColor.fromAHSV(1, j.toDouble(), color.saturation, i / 100);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      }
-    } else if (sliderType == HSVColorSliderType.satVal) {
-      // if reverse, then its val sat
-      if (reverse) {
-        double width = canvasWidth / 100;
-        double height = canvasHeight / 100;
-        // horizontal for saturation and vertical for value
-        for (var i = 0; i < 100; i++) {
-          for (var j = 0; j < 100; j++) {
-            final result = HSVColor.fromAHSV(1, color.hue, i / 100, j / 100);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      } else {
-        double width = canvasWidth / 100;
-        double height = canvasHeight / 100;
-        // horizontal for saturation and vertical for value
-        for (var i = 0; i < 100; i++) {
-          for (var j = 0; j < 100; j++) {
-            final result = HSVColor.fromAHSV(1, color.hue, j / 100, i / 100);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      }
-    } else if (sliderType == HSVColorSliderType.hueAlpha) {
-      // if reverse, then its alpha hue
-      if (reverse) {
-        double width = canvasWidth / 360;
-        double height = canvasHeight / 100;
-        // vertical for hue and horizontal for alpha
-        for (var i = 0; i < 360; i++) {
-          for (var j = 0; j < 100; j++) {
-            final result = HSVColor.fromAHSV(
-                j / 100.0, i.toDouble(), color.saturation, color.value);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      } else {
-        double width = canvasWidth / 100;
-        double height = canvasHeight / 360;
-        // horizontal for hue and vertical for alpha
-        for (var i = 0; i < 100; i++) {
-          for (var j = 0; j < 360; j++) {
-            final result = HSVColor.fromAHSV(
-                i / 100, j.toDouble(), color.saturation, color.value);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      }
-    } else if (sliderType == HSVColorSliderType.satAlpha) {
-      // if reverse, then its alpha sat
-      if (reverse) {
-        double width = canvasWidth / 100;
-        double height = canvasHeight / 100;
-        // horizontal for saturation and vertical for alpha
-        for (var i = 0; i < 100; i++) {
-          for (var j = 0; j < 100; j++) {
-            final result =
-                HSVColor.fromAHSV(j / 100, color.hue, i / 100, color.value);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      } else {
-        double width = canvasWidth / 100;
-        double height = canvasHeight / 100;
-        // horizontal for saturation and vertical for alpha
-        for (var i = 0; i < 100; i++) {
-          for (var j = 0; j < 100; j++) {
-            final result =
-                HSVColor.fromAHSV(i / 100, color.hue, j / 100, color.value);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      }
-    } else if (sliderType == HSVColorSliderType.valAlpha) {
-      // if reverse, then its alpha val
-      if (reverse) {
-        double width = canvasWidth / 100;
-        double height = canvasHeight / 100;
-        // horizontal for value and vertical for alpha
-        for (var i = 0; i < 100; i++) {
-          for (var j = 0; j < 100; j++) {
-            final result = HSVColor.fromAHSV(
-                j / 100, color.hue, color.saturation, i / 100);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      } else {
-        double width = canvasWidth / 100;
-        double height = canvasHeight / 100;
-        // horizontal for value and vertical for alpha
-        for (var i = 0; i < 100; i++) {
-          for (var j = 0; j < 100; j++) {
-            final result = HSVColor.fromAHSV(
-                i / 100, color.hue, color.saturation, j / 100);
-            final paint = pp
-              ..color = result.toColor()
-              ..style = PaintingStyle.fill;
-            canvas.drawRect(
-              Rect.fromLTWH(i * width, j * height, width, height),
-              paint,
-            );
-          }
-        }
-      }
-    } else if (sliderType == HSVColorSliderType.hue) {
-      if (reverse) {
-        double width = canvasWidth / 360;
-        for (var i = 0; i < 360; i++) {
-          final result = HSVColor.fromAHSV(
-              1, i.toDouble(), color.saturation, color.value.clamp(0, 1));
-          final paint = pp
-            ..color = result.toColor()
-            ..style = PaintingStyle.fill;
-          canvas.drawRect(
-            Rect.fromLTWH(i * width, 0, width, canvasHeight),
-            paint,
-          );
-        }
-      } else {
-        double height = canvasHeight / 360;
-        for (var i = 0; i < 360; i++) {
-          final result = HSVColor.fromAHSV(
-              1, i.toDouble(), color.saturation, color.value.clamp(0, 1));
-          final paint = pp
-            ..color = result.toColor()
-            ..style = PaintingStyle.fill;
-          canvas.drawRect(
-            Rect.fromLTWH(0, i * height, canvasWidth, height),
-            paint,
-          );
-        }
-      }
-    } else if (sliderType == HSVColorSliderType.sat) {
-      if (reverse) {
-        double width = canvasWidth / 100;
-        for (var i = 0; i < 100; i++) {
-          final result =
-              HSVColor.fromAHSV(1, color.hue, i / 100, color.value.clamp(0, 1));
-          final paint = pp
-            ..color = result.toColor()
-            ..style = PaintingStyle.fill;
-          canvas.drawRect(
-            Rect.fromLTWH(i * width, 0, width, canvasHeight),
-            paint,
-          );
-        }
-      } else {
-        double height = canvasHeight / 100;
-        for (var i = 0; i < 100; i++) {
-          final result =
-              HSVColor.fromAHSV(1, color.hue, i / 100, color.value.clamp(0, 1));
-          final paint = pp
-            ..color = result.toColor()
-            ..style = PaintingStyle.fill;
-          canvas.drawRect(
-            Rect.fromLTWH(0, i * height, canvasWidth, height),
-            paint,
-          );
-        }
-      }
-    } else if (sliderType == HSVColorSliderType.val) {
-      if (reverse) {
-        double width = canvasWidth / 100;
-        for (var i = 0; i < 100; i++) {
-          final result =
-              HSVColor.fromAHSV(1, color.hue, color.saturation, i / 100);
-          final paint = pp
-            ..color = result.toColor()
-            ..style = PaintingStyle.fill;
-          canvas.drawRect(
-            Rect.fromLTWH(i * width, 0, width, canvasHeight),
-            paint,
-          );
-        }
-      } else {
-        double height = canvasHeight / 100;
-        for (var i = 0; i < 100; i++) {
-          final result =
-              HSVColor.fromAHSV(1, color.hue, color.saturation, i / 100);
-          final paint = pp
-            ..color = result.toColor()
-            ..style = PaintingStyle.fill;
-          canvas.drawRect(
-            Rect.fromLTWH(0, i * height, canvasWidth, height),
-            paint,
-          );
-        }
-      }
-    } else if (sliderType == HSVColorSliderType.alpha) {
-      if (reverse) {
-        double width = canvasWidth / 100;
-        for (var i = 0; i < 100; i++) {
-          final result = HSVColor.fromAHSV(
-              i / 100, color.hue, color.saturation, color.value.clamp(0, 1));
-          final paint = pp
-            ..color = result.toColor()
-            ..style = PaintingStyle.fill;
-          canvas.drawRect(
-            Rect.fromLTWH(i * width, 0, width, canvasHeight),
-            paint,
-          );
-        }
-      } else {
-        double height = canvasHeight / 100;
-        for (var i = 0; i < 100; i++) {
-          final result = HSVColor.fromAHSV(
-              i / 100, color.hue, color.saturation, color.value.clamp(0, 1));
-          final paint = pp
-            ..color = result.toColor()
-            ..style = PaintingStyle.fill;
-          canvas.drawRect(
-            Rect.fromLTWH(0, i * height, canvasWidth, height),
-            paint,
-          );
-        }
-      }
-    }
+    final axes = _HSVAxes.of(sliderType, reverse);
+    paintHSVColorField(
+      canvas,
+      size,
+      // Sliders that do not carry the alpha channel show the color at full
+      // opacity, so the transparency of [color] does not wash them out.
+      color: axes.alpha == ColorFieldAxis.none
+          ? HSVColor.fromAHSV(1, color.hue, color.saturation, color.value)
+          : color,
+      hueAxis: axes.hue,
+      saturationAxis: axes.saturation,
+      valueAxis: axes.value,
+      alphaAxis: axes.alpha,
+    );
   }
 
   @override
@@ -790,32 +515,13 @@ class HSVColorSliderPainter extends CustomPainter {
         oldDelegate.sliderType != sliderType) {
       return true;
     }
-    if (sliderType == HSVColorSliderType.hueSat) {
-      return oldDelegate.color.value != color.value;
-    } else if (sliderType == HSVColorSliderType.hueVal) {
-      return oldDelegate.color.saturation != color.saturation;
-    } else if (sliderType == HSVColorSliderType.satVal) {
-      return oldDelegate.color.hue != color.hue;
-    } else if (sliderType == HSVColorSliderType.alpha) {
-      return oldDelegate.color.value != color.value ||
-          oldDelegate.color.saturation != color.saturation ||
-          oldDelegate.color.hue != color.hue;
-    } else if (sliderType == HSVColorSliderType.hue) {
-      return oldDelegate.color.saturation != color.saturation ||
-          oldDelegate.color.value != color.value;
-    } else if (sliderType == HSVColorSliderType.sat) {
-      return oldDelegate.color.hue != color.hue ||
-          oldDelegate.color.value != color.value;
-    } else if (sliderType == HSVColorSliderType.val) {
-      return oldDelegate.color.hue != color.hue ||
-          oldDelegate.color.saturation != color.saturation;
-    } else if (sliderType == HSVColorSliderType.hueAlpha) {
-      return oldDelegate.color.value != color.value;
-    } else if (sliderType == HSVColorSliderType.satAlpha) {
-      return oldDelegate.color.hue != color.hue;
-    } else if (sliderType == HSVColorSliderType.valAlpha) {
-      return oldDelegate.color.hue != color.hue;
-    }
-    return false;
+    // Only the channels held constant are baked into the gradient; the ones
+    // that ramp across the field look the same whatever their current value.
+    final axes = _HSVAxes.of(sliderType, reverse);
+    const none = ColorFieldAxis.none;
+    return (axes.hue == none && oldDelegate.color.hue != color.hue) ||
+        (axes.saturation == none &&
+            oldDelegate.color.saturation != color.saturation) ||
+        (axes.value == none && oldDelegate.color.value != color.value);
   }
 }

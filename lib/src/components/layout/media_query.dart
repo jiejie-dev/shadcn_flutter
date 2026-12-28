@@ -49,7 +49,12 @@ class MediaQueryVisibilityTheme extends ComponentThemeData {
 ///   alternateChild: MobileLayout(),
 /// )
 /// ```
-class MediaQueryVisibility extends StatelessWidget {
+class MediaQueryVisibility extends StatelessWidget
+    implements Styleable<MediaQueryVisibilityTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final MediaQueryVisibilityTheme? theme;
+
   /// Minimum screen width to show [child].
   ///
   /// If `null`, no minimum constraint is applied.
@@ -76,6 +81,7 @@ class MediaQueryVisibility extends StatelessWidget {
   /// - [child] (`Widget`, required): Widget to show within range.
   /// - [alternateChild] (`Widget?`, optional): Widget to show outside range.
   const MediaQueryVisibility({
+    this.theme,
     super.key,
     this.minWidth,
     this.maxWidth,
@@ -87,7 +93,7 @@ class MediaQueryVisibility extends StatelessWidget {
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
     final compTheme =
-        ComponentTheme.maybeOf<MediaQueryVisibilityTheme>(context);
+        theme ?? ComponentTheme.maybeOf<MediaQueryVisibilityTheme>(context);
     final size = mediaQuery.size.width;
     final minWidth = styleValue(
         widgetValue: this.minWidth,

@@ -102,7 +102,11 @@ class StepsTheme extends ComponentThemeData {
 ///   ],
 /// );
 /// ```
-class Steps extends StatelessWidget {
+class Steps extends StatelessWidget implements Styleable<StepsTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final StepsTheme? theme;
+
   /// List of widgets representing each step in the sequence.
   ///
   /// Each widget will be displayed with an automatically numbered
@@ -127,10 +131,7 @@ class Steps extends StatelessWidget {
   ///   ],
   /// )
   /// ```
-  const Steps({
-    super.key,
-    required this.children,
-  });
+  const Steps({this.theme, super.key, required this.children});
 
   @override
   Widget build(BuildContext context) {
@@ -139,7 +140,7 @@ class Steps extends StatelessWidget {
     final densityGap = theme.density.baseGap * scaling;
     final densityContainerPadding =
         theme.density.baseContainerPadding * scaling;
-    final compTheme = ComponentTheme.maybeOf<StepsTheme>(context);
+    final compTheme = this.theme ?? ComponentTheme.maybeOf<StepsTheme>(context);
     final indicatorSize = compTheme?.indicatorSize ?? 28 * scaling;
     final spacing = compTheme?.spacing ?? densityGap * 2.25;
     final indicatorColor = compTheme?.indicatorColor ?? theme.colorScheme.muted;

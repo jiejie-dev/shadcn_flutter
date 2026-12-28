@@ -268,18 +268,16 @@ class _SortableDraggingSession<T> {
   }) : offset = ValueNotifier(offset);
 }
 
-enum _SortableDropLocation {
-  top,
-  left,
-  right,
-  bottom,
-}
+enum _SortableDropLocation { top, left, right, bottom }
 
-_SortableDropLocation? _getPosition(Offset position, Size size,
-    {bool acceptTop = false,
-    bool acceptLeft = false,
-    bool acceptRight = false,
-    bool acceptBottom = false}) {
+_SortableDropLocation? _getPosition(
+  Offset position,
+  Size size, {
+  bool acceptTop = false,
+  bool acceptLeft = false,
+  bool acceptRight = false,
+  bool acceptBottom = false,
+}) {
   double dx = position.dx;
   double dy = position.dy;
   double width = size.width;
@@ -471,7 +469,9 @@ class _SortableState<T> extends State<Sortable<T>>
   final ValueNotifier<bool> _hasDraggedOff = ValueNotifier(false);
 
   (_SortableState<T>, Offset)? _findState(
-      _SortableLayerState target, Offset globalPosition) {
+    _SortableLayerState target,
+    Offset globalPosition,
+  ) {
     BoxHitTestResult result = BoxHitTestResult();
     RenderBox renderBox = target.context.findRenderObject() as RenderBox;
     renderBox.hitTest(result, position: globalPosition);
@@ -482,7 +482,7 @@ class _SortableState<T> extends State<Sortable<T>>
             metaData.metaData != this) {
           return (
             metaData.metaData as _SortableState<T>,
-            (entry as BoxHitTestEntry).localPosition
+            (entry as BoxHitTestEntry).localPosition,
           );
         }
       }
@@ -491,7 +491,9 @@ class _SortableState<T> extends State<Sortable<T>>
   }
 
   _SortableDropFallbackState<T>? _findFallbackState(
-      _SortableLayerState target, Offset globalPosition) {
+    _SortableLayerState target,
+    Offset globalPosition,
+  ) {
     BoxHitTestResult result = BoxHitTestResult();
     RenderBox renderBox = target.context.findRenderObject() as RenderBox;
     renderBox.hitTest(result, position: globalPosition);
@@ -510,6 +512,11 @@ class _SortableState<T> extends State<Sortable<T>>
   bool _dragging = false;
   bool _claimUnchanged = false;
   _SortableDraggingSession<T>? _session;
+
+  // Pointer position (in the SortableLayer's local space) driving the drag.
+  // Drop targets are resolved under the pointer rather than the dragged item's
+  // centre.
+  Offset? _pointerLayerPosition;
 
   _ScrollableSortableLayerState? _scrollableLayer;
 
@@ -535,7 +542,7 @@ class _SortableState<T> extends State<Sortable<T>>
       transform,
       Offset(size.width, size.height),
     );
-    final ghost = widget.ghost ?? widget.child;
+    final customGhost = widget.ghost;
     final candidateFallback = widget.candidateFallback;
     _session = _SortableDraggingSession(
       layer: layer,
@@ -543,14 +550,29 @@ class _SortableState<T> extends State<Sortable<T>>
       target: this,
       transform: transform,
       size: size,
-      ghost: ListenableBuilder(
-        listenable: _currentTarget,
-        builder: (context, child) {
-          if (_currentTarget.value != null) {
-            return candidateFallback ?? widget.child;
-          }
-          return ghost;
-        },
+      // When the ghost falls back to widget.child (no custom ghost/candidate
+      // widget given), it must reuse `_key` so the same Element - and thus
+      // its live State (e.g. toggled colors) - follows the cursor instead of
+      // a freshly mounted copy resetting to its initial state. The hidden
+      // placeholder left at the original position (see build()) stops using
+      // `_key` while dragging so the key isn't claimed twice in one frame.
+      // The ghost re-parents `widget.child` (via `_key`) out of this Sortable
+      // and into the layer overlay. A [SortableDragHandle] inside the child
+      // resolves its owning Sortable through `Data<_SortableState>`, so the
+      // ghost must re-provide it - otherwise the handle loses `_state`, its
+      // pan callbacks become null, and the in-flight drag is cancelled.
+      ghost: Data<_SortableState>.inherit(
+        data: this,
+        child: ListenableBuilder(
+          listenable: _currentTarget,
+          builder: (context, child) {
+            if (_currentTarget.value != null) {
+              return candidateFallback ??
+                  KeyedSubtree(key: _key, child: widget.child);
+            }
+            return customGhost ?? KeyedSubtree(key: _key, child: widget.child);
+          },
+        ),
       ),
       placeholder: widget.placeholder ?? widget.child,
       data: widget.data,
@@ -558,6 +580,9 @@ class _SortableState<T> extends State<Sortable<T>>
       maxOffset: maxOffset,
       lock: layer.widget.lock,
       offset: Offset.zero,
+    );
+    _pointerLayerPosition = layerRenderBox.globalToLocal(
+      details.globalPosition,
     );
     layer.pushDraggingSession(_session!);
     widget.onDragStart?.call();
@@ -568,7 +593,8 @@ class _SortableState<T> extends State<Sortable<T>>
   }
 
   ValueNotifier<_SortableDraggingSession<T>?> _getByLocation(
-      _SortableDropLocation location) {
+    _SortableDropLocation location,
+  ) {
     switch (location) {
       case _SortableDropLocation.top:
         return topCandidate;
@@ -606,15 +632,34 @@ class _SortableState<T> extends State<Sortable<T>>
       } else {
         _session!.offset.value += delta;
       }
-      Offset globalPosition = _session!.offset.value +
-          minOffset +
-          Offset((maxOffset.dx - minOffset.dx) / 2,
-              (maxOffset.dy - minOffset.dy) / 2);
-      (_SortableState<T>, Offset)? target =
-          _findState(_session!.layer, globalPosition);
+      // Resolve the drop target under the pointer, not the dragged item's
+      // centre, so an item leaves a zone the moment the cursor does (matches
+      // expectations for drag-out-to-remove). Falls back to the item centre if
+      // the pointer position is unknown.
+      Offset globalPosition =
+          _pointerLayerPosition ??
+          (_session!.offset.value +
+              minOffset +
+              Offset(
+                (maxOffset.dx - minOffset.dx) / 2,
+                (maxOffset.dy - minOffset.dy) / 2,
+              ));
+      // Once the pointer leaves the item's own starting bounds the drag has
+      // genuinely "moved off", so a later release on empty space counts as a
+      // failed drop (removable) in any direction - not only after crossing
+      // another item.
+      if (!Rect.fromPoints(minOffset, maxOffset).contains(globalPosition)) {
+        _hasDraggedOff.value = true;
+      }
+      (_SortableState<T>, Offset)? target = _findState(
+        _session!.layer,
+        globalPosition,
+      );
       if (target == null) {
-        _SortableDropFallbackState<T>? fallback =
-            _findFallbackState(_session!.layer, globalPosition);
+        _SortableDropFallbackState<T>? fallback = _findFallbackState(
+          _session!.layer,
+          globalPosition,
+        );
         _currentFallback.value = fallback;
         if (_currentTarget.value != null && fallback == null) {
           _currentTarget.value!.dispose(_session!);
@@ -626,23 +671,45 @@ class _SortableState<T> extends State<Sortable<T>>
         if (_currentTarget.value != null) {
           _currentTarget.value!.dispose(_session!);
         }
-        var targetRenderBox = target.$1.context.findRenderObject() as RenderBox;
-        var size = targetRenderBox.size;
+        // Resolve the drop location against the target's *content* box rather
+        // than its outer Sortable box. The outer box grows while a candidate
+        // placeholder animates open, which shifts the left/right (or top/bottom)
+        // midpoint under the pointer and makes the drop zone flip back and forth
+        // (jitter, and clipped/"disappearing" neighbors). The content box keeps
+        // a stable size, so the midpoint stays put.
+        final targetState = target.$1;
+        RenderBox sizeBox;
+        Offset localPosition;
+        final contentObject = targetState._key.currentContext
+            ?.findRenderObject();
+        if (contentObject is RenderBox && contentObject.hasSize) {
+          sizeBox = contentObject;
+          final globalPos = _session!.layerRenderBox.localToGlobal(
+            globalPosition,
+          );
+          localPosition = sizeBox.globalToLocal(globalPos);
+        } else {
+          sizeBox = targetState.context.findRenderObject() as RenderBox;
+          localPosition = target.$2;
+        }
         _SortableDropLocation? location = _getPosition(
-          target.$2,
-          size,
+          localPosition,
+          sizeBox.size,
           acceptTop: widget.onAcceptTop != null,
           acceptLeft: widget.onAcceptLeft != null,
           acceptRight: widget.onAcceptRight != null,
           acceptBottom: widget.onAcceptBottom != null,
         );
         if (location != null) {
-          ValueNotifier<_SortableDraggingSession<T>?> candidate =
-              target.$1._getByLocation(location);
+          ValueNotifier<_SortableDraggingSession<T>?> candidate = targetState
+              ._getByLocation(location);
 
           candidate.value = _session;
           _currentTarget.value = _DroppingTarget(
-              candidate: candidate, source: target.$1, location: location);
+            candidate: candidate,
+            source: targetState,
+            location: location,
+          );
         }
       }
     }
@@ -678,6 +745,9 @@ class _SortableState<T> extends State<Sortable<T>>
     if (_hasClaimedDrop.value) {
       return;
     }
+    _pointerLayerPosition = _session?.layerRenderBox.globalToLocal(
+      details.globalPosition,
+    );
     _handleDrag(details.delta);
     _scrollableLayer?._updateDrag(this, details.globalPosition);
   }
@@ -700,6 +770,9 @@ class _SortableState<T> extends State<Sortable<T>>
         _session!.layer.removeDraggingSession(_session!);
         _currentTarget.value = null;
       } else if (_hasDraggedOff.value) {
+        // The item was genuinely dragged away from its slot but released
+        // outside every drop target. If a fallback zone claims it, hand it
+        // over; otherwise this is a failed drop (e.g. drag-out-to-remove).
         var target = _currentFallback.value;
         if (target != null) {
           var sortData = _session!.data;
@@ -707,21 +780,24 @@ class _SortableState<T> extends State<Sortable<T>>
               target.widget.canAccept!(sortData)) {
             target.widget.onAccept?.call(sortData);
           }
-        }
-        _session!.layer.removeDraggingSession(_session!);
-        if (target == null) {
+          _session!.layer.removeDraggingSession(_session!);
+        } else {
+          _session!.layer.removeDraggingSession(_session!);
+          widget.onDropFailed?.call();
           _session!.layer._claimDrop(this, _session!.data, true);
         }
       } else {
-        // basically the same as drag cancel, because the drag has not been
-        // dragged off of itself
+        // The item never left its own position (a tap or tiny nudge), so treat
+        // it as a cancel and animate it back rather than reporting a failed
+        // drop - that used to fire onDropFailed here and made drag-to-remove
+        // trigger on a mere tap while ignoring real drag-outs.
         _session!.layer.removeDraggingSession(_session!);
-        widget.onDropFailed?.call();
         _session!.layer._claimDrop(this, _session!.data, true);
       }
       _claimUnchanged = true;
       _session = null;
     }
+    _pointerLayerPosition = null;
     setState(() {
       _dragging = false;
     });
@@ -738,6 +814,7 @@ class _SortableState<T> extends State<Sortable<T>>
       _session!.layer._claimDrop(this, _session!.data, true);
       _session = null;
     }
+    _pointerLayerPosition = null;
     setState(() {
       _dragging = false;
     });
@@ -797,11 +874,7 @@ class _SortableState<T> extends State<Sortable<T>>
     if (!hasCandidate) {
       return child!;
     }
-    return AnimatedSize(
-      duration: duration,
-      alignment: alignment,
-      child: child,
-    );
+    return AnimatedSize(duration: duration, alignment: alignment, child: child);
   }
 
   @override
@@ -883,39 +956,46 @@ class _SortableState<T> extends State<Sortable<T>>
                           ),
                         ),
                         Flexible(
+                          // While dragging, `_key` lives on the ghost copy
+                          // (see _onDragStart) so this hidden placeholder
+                          // must render an unkeyed copy of widget.child -
+                          // reusing `_key` here too would claim it twice in
+                          // the same frame and throw a duplicate GlobalKey
+                          // error. Its state doesn't matter since it stays
+                          // invisible for the whole drag.
                           child: _dragging
                               ? widget.fallback ??
-                                  ListenableBuilder(
-                                    listenable: _hasDraggedOff,
-                                    builder: (context, child) {
-                                      return (_hasDraggedOff.value
-                                          ? AbsorbPointer(
-                                              child: Visibility(
-                                                visible: false,
-                                                maintainState: true,
-                                                child: KeyedSubtree(
-                                                  key: _key,
+                                    ListenableBuilder(
+                                      listenable: _hasDraggedOff,
+                                      builder: (context, child) {
+                                        return (_hasDraggedOff.value
+                                            ? AbsorbPointer(
+                                                child: Visibility(
+                                                  visible: false,
+                                                  maintainState: true,
                                                   child: widget.child,
                                                 ),
-                                              ),
-                                            )
-                                          : AbsorbPointer(
-                                              child: Visibility(
-                                                maintainSize: true,
-                                                maintainAnimation: true,
-                                                maintainState: true,
-                                                visible: false,
-                                                child: KeyedSubtree(
-                                                  key: _key,
+                                              )
+                                            : AbsorbPointer(
+                                                child: Visibility(
+                                                  maintainSize: true,
+                                                  maintainAnimation: true,
+                                                  maintainState: true,
+                                                  visible: false,
                                                   child: widget.child,
                                                 ),
-                                              ),
-                                            ));
-                                    },
-                                  )
+                                              ));
+                                      },
+                                    )
                               : ListenableBuilder(
                                   listenable: _hasClaimedDrop,
                                   builder: (context, child) {
+                                    // Once a drop is claimed, `_key` moves to
+                                    // the flying drop-transform ghost in
+                                    // _SortableLayerState (see _claimDrop),
+                                    // which reuses this session's ghost
+                                    // widget. Keeping `_key` here too would
+                                    // claim it twice in the same frame.
                                     return IgnorePointer(
                                       ignoring:
                                           hasCandidate || _hasClaimedDrop.value,
@@ -924,10 +1004,12 @@ class _SortableState<T> extends State<Sortable<T>>
                                         maintainAnimation: true,
                                         maintainState: true,
                                         visible: !_hasClaimedDrop.value,
-                                        child: KeyedSubtree(
-                                          key: _key,
-                                          child: widget.child,
-                                        ),
+                                        child: _hasClaimedDrop.value
+                                            ? widget.child
+                                            : KeyedSubtree(
+                                                key: _key,
+                                                child: widget.child,
+                                              ),
                                       ),
                                     );
                                   },
@@ -980,10 +1062,7 @@ class _SortableState<T> extends State<Sortable<T>>
             if (!hasCandidate) {
               return container;
             }
-            return AnimatedSize(
-              duration: kDefaultDuration,
-              child: container,
-            );
+            return AnimatedSize(duration: kDefaultDuration, child: container);
           },
         ),
       ),
@@ -1075,12 +1154,13 @@ class SortableDragHandle extends StatefulWidget {
   ///   ),
   /// )
   /// ```
-  const SortableDragHandle(
-      {super.key,
-      required this.child,
-      this.enabled = true,
-      this.behavior,
-      this.cursor});
+  const SortableDragHandle({
+    super.key,
+    required this.child,
+    this.enabled = true,
+    this.behavior,
+    this.cursor,
+  });
 
   @override
   State<SortableDragHandle> createState() => _SortableDragHandleState();
@@ -1119,8 +1199,9 @@ class _SortableDragHandleState extends State<SortableDragHandle>
                 _state!._onDragStart(details);
               }
             : null,
-        onPanUpdate:
-            widget.enabled && _state != null ? _state!._onDragUpdate : null,
+        onPanUpdate: widget.enabled && _state != null
+            ? _state!._onDragUpdate
+            : null,
         onPanEnd: widget.enabled && _state != null
             ? (details) {
                 _state!._onDragEnd(details);
@@ -1359,11 +1440,13 @@ class _SortableLayerState extends State<SortableLayer>
     with SingleTickerProviderStateMixin {
   final MutableNotifier<List<_SortableDraggingSession>> _sessions =
       MutableNotifier([]);
-  final MutableNotifier<List<_DropTransform>> _activeDrops =
-      MutableNotifier([]);
+  final MutableNotifier<List<_DropTransform>> _activeDrops = MutableNotifier(
+    [],
+  );
 
-  final ValueNotifier<_PendingDropTransform?> _pendingDrop =
-      ValueNotifier(null);
+  final ValueNotifier<_PendingDropTransform?> _pendingDrop = ValueNotifier(
+    null,
+  );
 
   late Ticker _ticker;
 
@@ -1387,8 +1470,11 @@ class _SortableLayerState extends State<SortableLayer>
     return _pendingDrop.value != null && data == _pendingDrop.value!.data;
   }
 
-  _DropTransform? _claimDrop(_SortableState item, SortableData data,
-      [bool force = false]) {
+  _DropTransform? _claimDrop(
+    _SortableState item,
+    SortableData data, [
+    bool force = false,
+  ]) {
     if (_pendingDrop.value != null &&
         (force || data == _pendingDrop.value!.data)) {
       RenderBox layerRenderBox = context.findRenderObject() as RenderBox;
@@ -1417,9 +1503,10 @@ class _SortableLayerState extends State<SortableLayer>
     List<_DropTransform> toRemove = [];
     for (final drop in _activeDrops.value) {
       drop.start ??= elapsed;
-      double progress = ((elapsed - drop.start!).inMilliseconds /
-              (widget.dropDuration ?? kDefaultDuration).inMilliseconds)
-          .clamp(0, 1);
+      double progress =
+          ((elapsed - drop.start!).inMilliseconds /
+                  (widget.dropDuration ?? kDefaultDuration).inMilliseconds)
+              .clamp(0, 1);
       progress = (widget.dropCurve ?? Curves.easeInOut).transform(progress);
       if (progress >= 1 || !drop.state.mounted) {
         drop.state._hasClaimedDrop.value = false;
@@ -1443,18 +1530,13 @@ class _SortableLayerState extends State<SortableLayer>
   }
 
   Matrix4 _tweenMatrix(Matrix4 from, Matrix4 to, double progress) {
-    return Matrix4Tween(
-      begin: from,
-      end: to,
-    ).transform(progress);
+    return Matrix4Tween(begin: from, end: to).transform(progress);
   }
 
   void pushDraggingSession(_SortableDraggingSession session) {
-    _sessions.mutate(
-      (value) {
-        value.add(session);
-      },
-    );
+    _sessions.mutate((value) {
+      value.add(session);
+    });
   }
 
   void removeDraggingSession(_SortableDraggingSession session) {
@@ -1472,10 +1554,7 @@ class _SortableLayerState extends State<SortableLayer>
           RenderBox layerRenderBox = context.findRenderObject() as RenderBox;
           _pendingDrop.value = _PendingDropTransform(
             from: ghostRenderBox.getTransformTo(layerRenderBox),
-            child: SizedBox.fromSize(
-              size: session.size,
-              child: session.ghost,
-            ),
+            child: SizedBox.fromSize(size: session.size, child: session.ghost),
             data: session.data,
           );
         }
@@ -1727,10 +1806,17 @@ class _ScrollableSortableLayerState extends State<ScrollableSortableLayer>
       } else if (pos > size - widget.scrollThreshold) {
         scrollDelta = delta / 10000;
       }
-      for (var pos in widget.controller.positions) {
-        pos.pointerScroll(scrollDelta);
+      // Only drive scrolling (and re-resolve the drop target against the
+      // scrolled-under-pointer layout) while actually auto-scrolling. Doing this
+      // every frame regardless re-selects the target against animating
+      // placeholders even when the pointer is still, which makes the drop zone
+      // flip back and forth near a boundary (jitter).
+      if (scrollDelta != 0) {
+        for (var pos in widget.controller.positions) {
+          pos.pointerScroll(scrollDelta);
+        }
+        _attached?._handleDrag(Offset.zero);
       }
-      _attached?._handleDrag(Offset.zero);
     }
     _lastElapsed = elapsed;
   }
@@ -1766,9 +1852,6 @@ class _ScrollableSortableLayerState extends State<ScrollableSortableLayer>
 
   @override
   Widget build(BuildContext context) {
-    return Data.inherit(
-      data: this,
-      child: widget.child,
-    );
+    return Data.inherit(data: this, child: widget.child);
   }
 }

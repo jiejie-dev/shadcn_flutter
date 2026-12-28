@@ -133,7 +133,11 @@ class TabsTheme extends ComponentThemeData {
 ///   ],
 /// );
 /// ```
-class Tabs extends StatelessWidget {
+class Tabs extends StatelessWidget implements Styleable<TabsTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final TabsTheme? theme;
+
   /// The index of the currently selected tab (0-indexed).
   ///
   /// Must be between 0 and `children.length - 1` inclusive.
@@ -167,6 +171,7 @@ class Tabs extends StatelessWidget {
   /// - [children]: List of tab children (required, non-empty)
   /// - [padding]: Custom tab padding (optional)
   const Tabs({
+    this.theme,
     super.key,
     required this.index,
     required this.onChanged,
@@ -184,7 +189,7 @@ class Tabs extends StatelessWidget {
     final scaling = theme.scaling;
     final densityGap = theme.density.baseGap * scaling;
     final densityContentPadding = theme.density.baseContentPadding * scaling;
-    final compTheme = ComponentTheme.maybeOf<TabsTheme>(context);
+    final compTheme = this.theme ?? ComponentTheme.maybeOf<TabsTheme>(context);
     final tabPadding = styleValue(
       defaultValue: EdgeInsets.symmetric(
         horizontal: densityContentPadding,
@@ -227,7 +232,7 @@ class Tabs extends StatelessWidget {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
     final densityGap = theme.density.baseGap * scaling;
-    final compTheme = ComponentTheme.maybeOf<TabsTheme>(context);
+    final compTheme = this.theme ?? ComponentTheme.maybeOf<TabsTheme>(context);
     final containerPadding = styleValue(
       defaultValue: EdgeInsets.all(densityGap * 0.5),
       themeValue: compTheme?.containerPadding,

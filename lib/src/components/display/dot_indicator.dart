@@ -135,7 +135,12 @@ class DotIndicatorTheme extends ComponentThemeData {
 ///   spacing: 12.0,
 /// );
 /// ```
-class DotIndicator extends StatelessWidget {
+class DotIndicator extends StatelessWidget
+    implements Styleable<DotIndicatorTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final DotIndicatorTheme? theme;
+
   static Widget _defaultDotBuilder(
       BuildContext context, int index, bool active) {
     return active ? const ActiveDotItem() : const InactiveDotItem();
@@ -194,6 +199,7 @@ class DotIndicator extends StatelessWidget {
   /// )
   /// ```
   const DotIndicator({
+    this.theme,
     super.key,
     required this.index,
     required this.length,
@@ -209,7 +215,8 @@ class DotIndicator extends StatelessWidget {
     final theme = Theme.of(context);
     final directionality = Directionality.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<DotIndicatorTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<DotIndicatorTheme>(context);
     final spacing = styleValue(
         widgetValue: this.spacing,
         themeValue: compTheme?.spacing,
@@ -307,7 +314,12 @@ class DotItem extends StatelessWidget {
 /// An active dot item widget representing the current position.
 ///
 /// Styled to highlight the currently active item in a dot indicator.
-class ActiveDotItem extends StatelessWidget {
+class ActiveDotItem extends StatelessWidget
+    implements Styleable<DotIndicatorTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final DotIndicatorTheme? theme;
+
   /// The size of the dot.
   final double? size;
 
@@ -325,6 +337,7 @@ class ActiveDotItem extends StatelessWidget {
 
   /// Creates an active dot item with the specified properties.
   const ActiveDotItem({
+    this.theme,
     super.key,
     this.size,
     this.color,
@@ -336,7 +349,8 @@ class ActiveDotItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<DotIndicatorTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<DotIndicatorTheme>(context);
     final scaling = theme.scaling;
     final size = styleValue(
         widgetValue: this.size,
@@ -370,7 +384,12 @@ class ActiveDotItem extends StatelessWidget {
 ///
 /// Styled to indicate inactive items in a dot indicator with
 /// optional border styling.
-class InactiveDotItem extends StatelessWidget {
+class InactiveDotItem extends StatelessWidget
+    implements Styleable<DotIndicatorTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final DotIndicatorTheme? theme;
+
   /// The size of the dot.
   final double? size;
 
@@ -388,6 +407,7 @@ class InactiveDotItem extends StatelessWidget {
 
   /// Creates an inactive dot item with the specified properties.
   const InactiveDotItem({
+    this.theme,
     super.key,
     this.size,
     this.color,
@@ -399,7 +419,8 @@ class InactiveDotItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<DotIndicatorTheme>(context);
+    final compTheme =
+        this.theme ?? ComponentTheme.maybeOf<DotIndicatorTheme>(context);
     final scaling = theme.scaling;
     final size = styleValue(
         widgetValue: this.size,

@@ -246,7 +246,11 @@ class ControlledDatePicker extends StatelessWidget
 ///
 /// Provides a date selection interface with calendar view in either
 /// popover or dialog mode.
-class DatePicker extends StatelessWidget {
+class DatePicker extends StatelessWidget implements Styleable<DatePickerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final DatePickerTheme? theme;
+
   /// Optional padding density for the trigger. Does not change the editor.
   final ButtonDensity? density;
 
@@ -288,6 +292,7 @@ class DatePicker extends StatelessWidget {
 
   /// Creates a date picker.
   const DatePicker({
+    this.theme,
     super.key,
     required this.value,
     this.density,
@@ -307,7 +312,7 @@ class DatePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     ShadcnLocalizations localizations = ShadcnLocalizations.of(context);
-    final compTheme = ComponentTheme.maybeOf<DatePickerTheme>(context);
+    final compTheme = theme ?? ComponentTheme.maybeOf<DatePickerTheme>(context);
     final resolvedMode = styleValue(
       widgetValue: mode,
       themeValue: compTheme?.mode,

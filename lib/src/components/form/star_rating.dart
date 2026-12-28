@@ -351,7 +351,11 @@ class ControlledStarRating extends StatelessWidget
 ///   backgroundColor: Colors.grey[300],
 /// );
 /// ```
-class StarRating extends StatefulWidget {
+class StarRating extends StatefulWidget implements Styleable<StarRatingTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final StarRatingTheme? theme;
+
   /// The current rating value.
   ///
   /// Should be between `0` and [max]. Fractional values are supported.
@@ -440,6 +444,7 @@ class StarRating extends StatefulWidget {
 
   /// Creates a [StarRating].
   const StarRating({
+    this.theme,
     super.key,
     required this.value,
     this.onChanged,
@@ -490,7 +495,8 @@ class _StarRatingState extends State<StarRating>
   Widget _buildStar(BuildContext context, [bool focusBorder = false]) {
     final theme = Theme.of(context);
     final scaling = theme.scaling;
-    final compTheme = ComponentTheme.maybeOf<StarRatingTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<StarRatingTheme>(context);
     var starValleyRounding = widget.starValleyRounding ?? 0.0;
     var starSquash = widget.starSquash ?? 0.0;
     var starInnerRadiusRatio = widget.starInnerRadiusRatio ?? 0.4;
@@ -535,7 +541,8 @@ class _StarRatingState extends State<StarRating>
       builder: (context, roundedValue, child) {
         final theme = Theme.of(context);
         final scaling = theme.scaling;
-        final compTheme = ComponentTheme.maybeOf<StarRatingTheme>(context);
+        final compTheme =
+            widget.theme ?? ComponentTheme.maybeOf<StarRatingTheme>(context);
         var starSize = styleValue(
             widgetValue: widget.starSize,
             themeValue: compTheme?.starSize,

@@ -122,7 +122,12 @@ class CircularProgressIndicatorTheme extends ComponentThemeData {
 ///   color: Colors.blue,
 /// );
 /// ```
-class CircularProgressIndicator extends StatelessWidget {
+class CircularProgressIndicator extends StatelessWidget
+    implements Styleable<CircularProgressIndicatorTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final CircularProgressIndicatorTheme? theme;
+
   /// The progress completion value between 0.0 and 1.0.
   ///
   /// Type: `double?`. If null, displays indeterminate spinning animation.
@@ -197,6 +202,7 @@ class CircularProgressIndicator extends StatelessWidget {
   /// );
   /// ```
   const CircularProgressIndicator({
+    this.theme,
     super.key,
     this.value,
     this.size,
@@ -213,6 +219,7 @@ class CircularProgressIndicator extends StatelessWidget {
     final iconThemeData = IconTheme.of(context);
     final theme = Theme.of(context);
     final compTheme =
+        this.theme ??
         ComponentTheme.maybeOf<CircularProgressIndicatorTheme>(context);
 
     final effectiveSize = styleValue(

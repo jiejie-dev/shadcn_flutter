@@ -980,7 +980,11 @@ class TreeItemExpandDefaultHandler<T> {
 ///   },
 /// )
 /// ```
-class TreeView<T> extends StatefulWidget {
+class TreeView<T> extends StatefulWidget implements Styleable<TreeTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final TreeTheme? theme;
+
   /// Creates a default selection changed handler for tree nodes.
   ///
   /// Returns a handler that manages node selection state changes in a tree view.
@@ -1597,6 +1601,7 @@ class TreeView<T> extends StatefulWidget {
   /// )
   /// ```
   const TreeView({
+    this.theme,
     super.key,
     required this.nodes,
     required this.builder,
@@ -1681,7 +1686,8 @@ class _TreeViewState<T> extends State<TreeView<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<TreeTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<TreeTheme>(context);
     final branchLine =
         widget.branchLine ?? compTheme?.branchLine ?? BranchLine.path;
     final expandIcon = widget.expandIcon ?? compTheme?.expandIcon ?? true;
@@ -2041,14 +2047,14 @@ class IndentGuidePath implements BranchLine {
   @override
   Widget build(BuildContext context, List<TreeNodeDepth> depth, int index) {
     bool top = true;
-    bool right = true;
+    bool towardContent = true;
     bool bottom = true;
-    bool left = false;
+    bool awayFromContent = false;
 
     if (index >= 0) {
       final current = depth[index];
       if (index != depth.length - 1) {
-        right = false;
+        towardContent = false;
         if (current.childIndex >= current.childCount - 1) {
           top = false;
         }
@@ -2058,10 +2064,14 @@ class IndentGuidePath implements BranchLine {
         bottom = false;
       }
     } else {
-      left = true;
+      awayFromContent = true;
       top = false;
       bottom = false;
     }
+
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final right = isRtl ? awayFromContent : towardContent;
+    final left = isRtl ? towardContent : awayFromContent;
 
     return CustomPaint(
       painter: _PathPainter(
@@ -2124,7 +2134,8 @@ class _PathPainter extends CustomPainter {
     return oldDelegate.color != color ||
         oldDelegate.top != top ||
         oldDelegate.right != right ||
-        oldDelegate.bottom != bottom;
+        oldDelegate.bottom != bottom ||
+        oldDelegate.left != left;
   }
 }
 

@@ -132,7 +132,12 @@ class NumberTickerTheme extends ComponentThemeData {
 ///   style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
 /// );
 /// ```
-class NumberTicker extends StatelessWidget {
+class NumberTicker extends StatelessWidget
+    implements Styleable<NumberTickerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final NumberTickerTheme? theme;
+
   /// The initial number value to start animation from.
   ///
   /// If null, no initial animation occurs and the widget starts directly
@@ -219,6 +224,7 @@ class NumberTicker extends StatelessWidget {
   /// );
   /// ```
   const NumberTicker.builder({
+    this.theme,
     super.key,
     this.initialNumber,
     required this.number,
@@ -257,6 +263,7 @@ class NumberTicker extends StatelessWidget {
   /// );
   /// ```
   const NumberTicker({
+    this.theme,
     super.key,
     this.initialNumber,
     required this.number,
@@ -269,7 +276,8 @@ class NumberTicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<NumberTickerTheme>(context);
+    final compTheme =
+        theme ?? ComponentTheme.maybeOf<NumberTickerTheme>(context);
     final duration = styleValue(
       widgetValue: this.duration,
       themeValue: compTheme?.duration,

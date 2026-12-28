@@ -267,7 +267,12 @@ typedef TabChildBuilder = Widget Function(
 /// Container widget for managing multiple tabs.
 ///
 /// Provides tab selection and content display with customizable builders.
-class TabContainer extends StatelessWidget {
+class TabContainer extends StatelessWidget
+    implements Styleable<TabContainerTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final TabContainerTheme? theme;
+
   /// Currently selected tab index.
   final int selected;
 
@@ -292,6 +297,7 @@ class TabContainer extends StatelessWidget {
   /// - [builder] (`TabBuilder?`, optional): custom tab layout builder
   /// - [childBuilder] (`TabChildBuilder?`, optional): custom child builder
   const TabContainer({
+    this.theme,
     super.key,
     required this.selected,
     required this.onSelect,
@@ -302,8 +308,10 @@ class TabContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compTheme = ComponentTheme.maybeOf<TabContainerTheme>(context);
-    final tabBuilder = builder ??
+    final compTheme =
+        theme ?? ComponentTheme.maybeOf<TabContainerTheme>(context);
+    final tabBuilder =
+        builder ??
         compTheme?.builder ??
         (context, children) => Column(children: children);
     final tabChildBuilder =

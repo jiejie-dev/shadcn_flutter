@@ -7,7 +7,12 @@ import 'misc.dart';
 /// Provides a labeled header row that toggles visibility of sub-items. Intended
 /// for hierarchical navigation structures, especially in vertical sidebars or
 /// rails.
-class NavigationCollapsible extends StatefulWidget {
+class NavigationCollapsible extends StatefulWidget
+    implements Styleable<TreeTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final TreeTheme? theme;
+
   /// Optional leading widget for the group header.
   final Widget? leading;
 
@@ -61,6 +66,7 @@ class NavigationCollapsible extends StatefulWidget {
 
   /// Creates a [NavigationCollapsible].
   const NavigationCollapsible({
+    this.theme,
     super.key,
     this.leading,
     required this.label,
@@ -137,7 +143,8 @@ class _NavigationCollapsibleState extends State<NavigationCollapsible> {
     final scaling = theme.scaling;
     final densityGap = theme.density.baseGap * scaling;
     final depth = [TreeNodeDepth(childIndex, childCount)];
-    final compTheme = ComponentTheme.maybeOf<TreeTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<TreeTheme>(context);
     final branchLine =
         widget.branchLine ?? compTheme?.branchLine ?? BranchLine.line;
     final guideIndex = branchLine is IndentGuideLine ? 1 : 0;

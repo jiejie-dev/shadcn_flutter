@@ -47,7 +47,11 @@ class ChipTheme extends ComponentThemeData {
 ///   child: Icon(Icons.close, size: 14),
 /// );
 /// ```
-class ChipButton extends StatelessWidget {
+class ChipButton extends StatelessWidget implements Styleable<ChipTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ChipTheme? theme;
+
   /// The widget to display as the button content.
   final Widget child;
 
@@ -56,6 +60,7 @@ class ChipButton extends StatelessWidget {
 
   /// Creates a chip button with the specified child and callback.
   const ChipButton({
+    this.theme,
     super.key,
     required this.child,
     this.onPressed,
@@ -64,7 +69,7 @@ class ChipButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<ChipTheme>(context);
+    final compTheme = this.theme ?? ComponentTheme.maybeOf<ChipTheme>(context);
     final padding = styleValue(
       themeValue: compTheme?.padding,
       defaultValue: EdgeInsets.zero,
@@ -133,7 +138,11 @@ class ChipButton extends StatelessWidget {
 ///   style: ButtonStyle.secondary(),
 /// );
 /// ```
-class Chip extends StatelessWidget {
+class Chip extends StatelessWidget implements Styleable<ChipTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final ChipTheme? theme;
+
   /// Use the surrounding field's vertical padding for inline chips.
   final bool compact;
 
@@ -177,6 +186,7 @@ class Chip extends StatelessWidget {
   /// )
   /// ```
   const Chip({
+    this.theme,
     super.key,
     this.compact = false,
     required this.child,
@@ -189,7 +199,7 @@ class Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compTheme = ComponentTheme.maybeOf<ChipTheme>(context);
+    final compTheme = this.theme ?? ComponentTheme.maybeOf<ChipTheme>(context);
     final baseStyle = style ?? compTheme?.style ?? ButtonVariance.secondary;
     return Button(
       style: baseStyle.copyWith(

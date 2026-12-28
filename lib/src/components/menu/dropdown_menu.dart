@@ -238,7 +238,12 @@ class DropdownMenuTheme extends ComponentThemeData {
 /// - [MenuItem] for individual menu items
 /// - [MenuPopup] for the popup container
 /// - [showDropdown] for displaying dropdowns programmatically
-class DropdownMenu extends StatefulWidget {
+class DropdownMenu extends StatefulWidget
+    implements Styleable<DropdownMenuTheme> {
+  /// Overrides the inherited style for this widget only.
+  @override
+  final DropdownMenuTheme? theme;
+
   /// Opacity of the surface blur effect.
   ///
   /// If `null`, uses theme default.
@@ -261,6 +266,7 @@ class DropdownMenu extends StatefulWidget {
   /// - [surfaceOpacity]: Backdrop blur opacity
   /// - [surfaceBlur]: Amount of surface blur
   const DropdownMenu({
+    this.theme,
     super.key,
     this.surfaceOpacity,
     this.surfaceBlur,
@@ -279,7 +285,8 @@ class _DropdownMenuState extends State<DropdownMenu> {
     final densityContentPadding =
         theme.density.baseContentPadding * theme.scaling;
     final isSheetOverlay = SheetOverlayHandler.isSheetOverlay(context);
-    final compTheme = ComponentTheme.maybeOf<DropdownMenuTheme>(context);
+    final compTheme =
+        widget.theme ?? ComponentTheme.maybeOf<DropdownMenuTheme>(context);
     return ConstrainedBox(
       constraints: const BoxConstraints(
         minWidth: 192,
