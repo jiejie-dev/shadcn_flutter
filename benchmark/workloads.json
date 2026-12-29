@@ -4,14 +4,69 @@
   "runner": "flutter test --no-pub -r expanded --concurrency=1 benchmark",
   "warmup": 2,
   "samples": 5,
-  "large_form_revision": "b0394e7da9ffeb966273ec4bba1fed076c914f00",
+  "historical_large_form": {
+    "revision": "b0394e7da9ffeb966273ec4bba1fed076c914f00",
+    "median_us": {
+      "mount_1000": 69817,
+      "dependents_1000": 1287,
+      "dispose_1000": 9465,
+      "mount_5000": 1211210,
+      "dependents_5000": 3209,
+      "dispose_5000": 182809
+    }
+  },
+  "large_form_revision": "38faaec5816f64b2fdaa20f25ad713cbe300c0a3",
+  "large_form_samples_us": {
+    "mount_1000": [
+      27423,
+      27753,
+      49522,
+      29918,
+      30845
+    ],
+    "dependents_1000": [
+      961,
+      675,
+      1044,
+      966,
+      918
+    ],
+    "dispose_1000": [
+      3062,
+      2773,
+      3649,
+      2802,
+      2904
+    ],
+    "mount_5000": [
+      312259,
+      303000,
+      674759,
+      312965,
+      307340
+    ],
+    "dependents_5000": [
+      2274,
+      2993,
+      4199,
+      2774,
+      2851
+    ],
+    "dispose_5000": [
+      16514,
+      14080,
+      22522,
+      14947,
+      16101
+    ]
+  },
   "median_us": {
-    "mount_1000": 69817,
-    "dependents_1000": 1287,
-    "dispose_1000": 9465,
-    "mount_5000": 1211210,
-    "dependents_5000": 3209,
-    "dispose_5000": 182809,
+    "mount_1000": 29918,
+    "dependents_1000": 961,
+    "dispose_1000": 2904,
+    "mount_5000": 312259,
+    "dependents_5000": 2851,
+    "dispose_5000": 16101,
     "mount_100": 6722,
     "dependents_100": 449,
     "dispose_100": 966,

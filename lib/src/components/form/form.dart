@@ -1955,10 +1955,13 @@ class FormEntryState extends State<FormEntry> with FormFieldHandle {
 
   @override
   FutureOr<ValidationResult?> revalidate() {
+    // A cached null is a registered value. No cache means no supplier.
+    final cached = _cachedValue;
+    if (cached == null) return null;
     return _controller?.attach(
       context,
       this,
-      _cachedValue?.value,
+      cached.value,
       widget.validator,
       true,
     );
@@ -2295,6 +2298,7 @@ class FormController extends ChangeNotifier {
   int _revision = 0;
   int _replacements = 0;
   Future<SubmissionResult>? _pending;
+  Completer<void>? _cancelSubmission;
   bool _inSubmitPass = false;
 
   final _dependents = <FormKey, Set<FormKey>>{};
@@ -2390,6 +2394,8 @@ class FormController extends ChangeNotifier {
 
   void _changed() {
     _revision++;
+    _cancelSubmission?.complete();
+    _cancelSubmission = null;
     _pending = null;
   }
 
@@ -2539,12 +2545,22 @@ class FormController extends ChangeNotifier {
     // A discarded asynchronous result is not a successful validation.
     if (_pending != null && !_inSubmitPass) _changed();
     bool changed = false;
+    final visited = state == FormValidationMode.submitted ? null : <FormKey>{};
     for (var entry in _attachedInputs.entries) {
       final field = entry.value;
-      if (field.validator != null &&
-          _validateField(context, entry.key, field, state)) {
+      if (field.validator == null) continue;
+      final key = entry.key;
+      if (_validateField(context, key, field, state, fanOut: true)) {
         changed = true;
       }
+      // Later fields already see the replacement during this pass.
+      if (visited != null && !identical(_attachedInputs[key], field)) {
+        final earlier = _targets(key).where(visited.contains).toSet();
+        if (earlier.isNotEmpty) {
+          _refreshAfterReplacement(key, {key}, only: earlier);
+        }
+      }
+      visited?.add(key);
     }
     if (changed) _scheduleNotification();
   }
@@ -2586,12 +2602,22 @@ class FormController extends ChangeNotifier {
       _index(key, validator);
     }
     _attachedInputs[key] = state;
-    _validateField(context, key, state, lifecycle);
+    // This path visits dependents immediately, after synchronous normalization.
+    _validateField(context, key, state, lifecycle, fanOut: true);
+    final replaced = !identical(_attachedInputs[key], state);
     for (final target in _targets(key)) {
       if (target == key) continue;
       final dependent = _owners[target];
       if (dependent is FormEntryState) dependent._pendingField = null;
-      _validateField(context, target, _attachedInputs[target]!, lifecycle);
+      _validateField(
+        dependent is FormEntryState && dependent.mounted
+            ? dependent.context
+            : context,
+        target,
+        _attachedInputs[target]!,
+        FormValidationMode.changed,
+        sources: replaced ? {key} : null,
+      );
     }
     _scheduleNotification();
     return _validity[key]?.result;
@@ -2601,9 +2627,10 @@ class FormController extends ChangeNotifier {
     BuildContext context,
     FormKey key,
     FormValueState field,
-    FormValidationMode mode, [
+    FormValidationMode mode, {
     Set<FormKey>? sources,
-  ]) {
+    bool fanOut = false,
+  }) {
     final validator = field.validator;
     final raw = validator == null
         ? null
@@ -2616,7 +2643,7 @@ class FormController extends ChangeNotifier {
       _publish(key, _ValidatorResultStash(raw?.attach(key), mode));
       return true;
     }
-    _resolveValidation(context, key, field, mode, raw, sources);
+    _resolveValidation(context, key, field, mode, raw, sources, fanOut);
     return true;
   }
 
@@ -2627,7 +2654,9 @@ class FormController extends ChangeNotifier {
     FormValidationMode mode,
     FutureOr<ValidationResult?> raw,
     Set<FormKey>? sources,
+    bool fanOut,
   ) {
+    final revision = _revision;
     final owner = _owners[key];
     final fallback = ShadcnLocalizations.of(context).invalidValue;
     InvalidResult invalid() =>
@@ -2659,6 +2688,9 @@ class FormController extends ChangeNotifier {
               !identical(_validity[key], pending)) {
             return null;
           }
+          if (mode == FormValidationMode.submitted && revision != _revision) {
+            return null;
+          }
           if (replay && value is ReplaceResult) return invalid();
           return resolve(value);
         });
@@ -2686,7 +2718,8 @@ class FormController extends ChangeNotifier {
         );
         _replacements++;
         entry?._replace(value);
-        if (mode != FormValidationMode.submitted) {
+        if (mode != FormValidationMode.submitted &&
+            (!fanOut || pending != null)) {
           _refreshAfterReplacement(key, {...?sources, key});
         }
       }
@@ -2706,7 +2739,11 @@ class FormController extends ChangeNotifier {
     }
   }
 
-  void _refreshAfterReplacement(FormKey key, Set<FormKey> sources) {
+  void _refreshAfterReplacement(
+    FormKey key,
+    Set<FormKey> sources, {
+    Set<FormKey>? only,
+  }) {
     final source = _attachedInputs[key];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed ||
@@ -2715,6 +2752,7 @@ class FormController extends ChangeNotifier {
         return;
       }
       for (final target in _targets(key)) {
+        if (only != null && !only.contains(target)) continue;
         final owner = _owners[target];
         if (target != key && owner is FormEntryState && owner.mounted) {
           owner._pendingField = null;
@@ -2723,7 +2761,7 @@ class FormController extends ChangeNotifier {
             target,
             _attachedInputs[target]!,
             FormValidationMode.changed,
-            sources,
+            sources: sources,
           );
         }
       }
@@ -2963,6 +3001,7 @@ extension FormExtension on BuildContext {
     if (pending != null) return pending;
     final revision = controller._revision;
     final original = controller.values;
+    late final cancellation = Completer<void>();
     FutureOr<SubmissionResult> validate(int pass) {
       final version = controller._replacements;
       // Keep the public override point for custom controllers, including
@@ -2993,7 +3032,7 @@ extension FormExtension on BuildContext {
             !formState.mounted ||
             !identical(formState._controller, controller) ||
             controller._revision != revision) {
-          return SubmissionResult(original, errors, cancelled: true);
+          return SubmissionResult(original, Map.of(errors), cancelled: true);
         }
         // An earlier cross-field check may have seen the unnormalized value.
         if (version != controller._replacements) {
@@ -3008,15 +3047,28 @@ extension FormExtension on BuildContext {
       }
 
       if (checks.isEmpty) return finish();
-      return Future.wait(checks).then((_) => finish());
+      // Do not keep callers waiting for obsolete network validators. Late
+      // completions still have handlers but cannot publish a submission.
+      return Future.any<void>([
+        Future.wait(checks).then<void>((_) {}),
+        cancellation.future,
+      ]).then((_) => finish());
     }
 
     final result = validate(0);
     if (result is! Future<SubmissionResult>) return result;
     final submission = result.whenComplete(() {
-      if (controller._revision == revision) controller._pending = null;
+      if (identical(controller._cancelSubmission, cancellation)) {
+        controller._pending = null;
+        controller._cancelSubmission = null;
+      }
     });
-    controller._pending = submission;
+    if (controller._revision == revision) {
+      controller._cancelSubmission = cancellation;
+      controller._pending = submission;
+    } else {
+      cancellation.complete();
+    }
     return submission;
   }
 

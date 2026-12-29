@@ -249,40 +249,25 @@ class ControlledSlider extends StatelessWidget
 
   @override
   Widget build(BuildContext context) {
-    return ControlledComponentAdapter(
+    return ControlledComponentAdapter<SliderValue>(
+      // Never redirect the previous gesture's callback into a new controller.
+      key: ObjectKey(controller),
       controller: controller,
-      // Disable interaction on Slider itself. The adapter must still be
-      // able to restore its internal value when disabled mid-drag.
       initialValue: initialValue,
-      onChanged: onChanged,
       builder: (context, data) {
         var preview = data.value;
-        return Slider(
-          key: ObjectKey(controller),
-          value: data.value,
-          onChanged: (value) {
-            preview = value;
-            data.onChanged(value);
-          },
-          onChangeStart: onChangeStart,
-          onChangeEnd: onChangeEnd,
-          onChangeCancel: (origin) {
-            // An external write may precede the next rebuild.
-            final current = controller?.value ?? preview;
-            final rollback = current == preview ? origin : current;
-            if (restoreOnCancel && current != rollback) {
-              data.onChanged(rollback);
-            }
-            onChangeCancel?.call(rollback);
-          },
-          min: min,
-          max: max,
-          divisions: divisions,
-          hintValue: hintValue,
-          increaseStep: increaseStep,
-          decreaseStep: decreaseStep,
-          enabled: enabled,
-        );
+        void write(SliderValue next) {
+          preview = next;
+          data.onChanged(next);
+          onChanged?.call(next);
+        }
+
+        return Slider._controlled(this, data.value, write, (rollback) {
+          if (restoreOnCancel && (controller?.value ?? preview) != rollback) {
+            write(rollback);
+          }
+          onChangeCancel?.call(rollback);
+        });
       },
     );
   }
@@ -684,7 +669,28 @@ class Slider extends StatefulWidget implements Styleable<SliderTheme> {
     this.increaseStep,
     this.decreaseStep,
     this.enabled = true,
-  }) : assert(min <= max);
+  }) : _controller = null,
+       assert(min <= max);
+
+  final SliderController? _controller;
+
+  Slider._controlled(
+    ControlledSlider config,
+    this.value,
+    this.onChanged,
+    this.onChangeCancel,
+  ) : assert(config.min <= config.max),
+      _controller = config.controller,
+      theme = null,
+      min = config.min,
+      max = config.max,
+      divisions = config.divisions,
+      hintValue = config.hintValue,
+      increaseStep = config.increaseStep,
+      decreaseStep = config.decreaseStep,
+      enabled = config.enabled,
+      onChangeStart = config.onChangeStart,
+      onChangeEnd = config.onChangeEnd;
 
   @override
   State<Slider> createState() => _SliderState();
@@ -717,6 +723,33 @@ class _SliderState extends State<Slider>
   SliderValue? _dragOrigin;
   SliderValue? _preview;
   int? _pointer;
+  int _gesture = 0;
+
+  void _controllerChanged() {
+    if (!_dragging) return;
+    final current = widget._controller!.value;
+    if (current == _preview) return;
+    // The model changed outside this gesture. Stop accepting deltas now,
+    // even if move/up arrive before the next widget rebuild.
+    _dragOrigin = current;
+    _cancelDrag(defer: true, external: true);
+  }
+
+  void _releaseDrag() {
+    if (_dragging) widget._controller?.removeListener(_controllerChanged);
+    _dragging = false;
+    _dragOrigin = null;
+    _preview = null;
+  }
+
+  @override
+  void dispose() {
+    _gesture++;
+    _pointer = null;
+    _releaseDrag();
+    super.dispose();
+  }
+
   // trackbar position uses the widget.value
   bool _dragging = false;
   bool _moveStart = false;
@@ -799,6 +832,7 @@ class _SliderState extends State<Slider>
   void _select(SliderValue next) {
     if (!enabled) return;
     final value = _external(next);
+    _gesture++;
     widget.onChangeStart?.call(value);
     if (value != widget.value) widget.onChanged?.call(value);
     widget.onChangeEnd?.call(value);
@@ -836,17 +870,18 @@ class _SliderState extends State<Slider>
     formValue = _external(_normalized);
   }
 
-  void _cancelDrag({bool defer = false}) {
+  void _cancelDrag({bool defer = false, bool external = false}) {
     if (!_dragging) return;
     final origin = _dragOrigin!;
-    _dragging = false;
-    _dragOrigin = null;
-    _preview = null;
+    _releaseDrag();
     if (defer) {
+      final epoch = _gesture;
       final snapshot = widget;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _dragging || widget.value != snapshot.value) return;
-        widget.onChangeCancel?.call(origin);
+        if (!mounted || epoch != _gesture) return;
+        final current = widget._controller?.value ?? widget.value;
+        final changed = external || current != snapshot.value;
+        widget.onChangeCancel?.call(changed ? current : origin);
       });
     } else {
       widget.onChangeCancel?.call(origin);
@@ -917,7 +952,9 @@ class _SliderState extends State<Slider>
                           _SliderDrag
                         >(() => _SliderDrag(available), (drag) {
                           drag.onStart = (details) {
+                            _gesture++;
                             _dragging = true;
+                            widget._controller?.addListener(_controllerChanged);
                             _moveStart = _nearestStart(
                               details.localPosition.dx / constraints.maxWidth,
                             );
@@ -950,11 +987,9 @@ class _SliderState extends State<Slider>
                           drag.onCancel = _cancelDrag;
                           drag.onEnd = (details) {
                             if (!_dragging) return;
-                            _dragging = false;
+                            _releaseDrag();
                             final value = _external(_currentValue);
                             widget.onChangeEnd?.call(value);
-                            _dragOrigin = null;
-                            _preview = null;
                             _scheduleExternalSync();
                           };
                         }),

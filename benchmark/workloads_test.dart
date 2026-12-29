@@ -45,6 +45,16 @@ void main() {
       final warmup = config['warmup'] as int;
       final count = config['samples'] as int;
       final reference = (config['median_us'] as Map).cast<String, int>();
+      final runs = config['large_form_samples_us'] as Map;
+      for (final phase in ['mount', 'dependents', 'dispose']) {
+        for (final size in [1000, 5000]) {
+          final key = '${phase}_$size';
+          final values = List<int>.from(runs[key] as List)..sort();
+          expect(values, hasLength(5));
+          expect(values.first, greaterThan(0));
+          expect(reference[key], values[2], reason: key);
+        }
+      }
       final samples = <String, List<int>>{};
       Future<void> measure(String name, Future<void> Function() work) async {
         final timer = Stopwatch()..start();
