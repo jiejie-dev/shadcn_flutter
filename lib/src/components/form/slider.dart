@@ -669,9 +669,11 @@ class Slider extends StatefulWidget implements Styleable<SliderTheme> {
     this.increaseStep,
     this.decreaseStep,
     this.enabled = true,
-  }) : _controller = null,
+  }) : _managed = false,
+       _controller = null,
        assert(min <= max);
 
+  final bool _managed;
   final SliderController? _controller;
 
   Slider._controlled(
@@ -680,6 +682,7 @@ class Slider extends StatefulWidget implements Styleable<SliderTheme> {
     this.onChanged,
     this.onChangeCancel,
   ) : assert(config.min <= config.max),
+      _managed = true,
       _controller = config.controller,
       theme = null,
       min = config.min,
@@ -725,6 +728,18 @@ class _SliderState extends State<Slider>
   int? _pointer;
   int _gesture = 0;
   SliderValue? _terminalValue;
+  SliderValue? _corrected;
+  bool _syncScheduled = false;
+
+  // The supplier applies replacements after the frame. Until then the form
+  // already owns the corrected value, unless a newer model write intervenes.
+  SliderValue? get _liveValue {
+    final model = widget._controller?.value;
+    if (_corrected != null && (model == null || model == _terminalValue)) {
+      return _corrected;
+    }
+    return model;
+  }
   bool _superseded = false;
   SliderController? _recognizing;
 
@@ -844,7 +859,7 @@ class _SliderState extends State<Slider>
   void _select(SliderValue next) {
     if (!enabled || _dragging) return;
     final controller = widget._controller;
-    final before = controller?.value ?? _external(_currentValue);
+    final before = _liveValue ?? _external(_currentValue);
     final value = _external(next);
     final epoch = ++_gesture;
     var superseded = false;
@@ -856,18 +871,27 @@ class _SliderState extends State<Slider>
       controller?.removeListener(markWrite);
     }
     if (!mounted || _gesture != epoch) return;
+    if (!superseded && value == before && before == _corrected) {
+      // A step clamped to a corrected endpoint must not republish the
+      // controller's stale, pre-correction value.
+      widget.onChangeEnd?.call(before);
+      return;
+    }
     if (!superseded && value != before) widget.onChanged?.call(value);
     if (!mounted || _gesture != epoch) return;
     _finish(value);
     if (!mounted || _gesture != epoch) return;
-    setState(() => _currentValue = _normalize(controller?.value ?? value));
+    setState(() => _currentValue = _normalize(_liveValue ?? value));
     _scheduleExternalSync();
   }
 
   @override
   void didUpdateWidget(covariant Slider oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.value != _terminalValue) _terminalValue = null;
+    if (widget.value != _terminalValue) {
+      _terminalValue = null;
+      _corrected = null;
+    }
     final domainChanged =
         widget.min != oldWidget.min ||
         widget.max != oldWidget.max ||
@@ -918,7 +942,10 @@ class _SliderState extends State<Slider>
   }
 
   void _scheduleExternalSync() {
+    if (_syncScheduled) return;
+    _syncScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncScheduled = false;
       if (!mounted || _dragging) return;
       final actual = _normalized;
       if (_currentValue != actual) setState(() => _currentValue = actual);
@@ -929,6 +956,13 @@ class _SliderState extends State<Slider>
   void _finish(SliderValue value) {
     final committed = widget._controller?.value ?? value;
     _terminalValue = committed;
+    _corrected = null;
+    // A plain Slider only proposes changes. Its parent confirms them by
+    // rebuilding with a new value, and may reject or transform them.
+    if (!widget._managed) {
+      widget.onChangeEnd?.call(committed);
+      return;
+    }
     // An end handler may synchronously call submitForm before the next build.
     final effective = _external(_normalize(committed));
     formValue = effective;
@@ -936,13 +970,17 @@ class _SliderState extends State<Slider>
     final published = key == null
         ? null
         : Data.maybeFind<FormController>(context)?.getValue(key);
-    widget.onChangeEnd?.call(published is SliderValue ? published : committed);
+    if (published is SliderValue && published != effective) {
+      _corrected = published;
+    }
+    widget.onChangeEnd?.call(_corrected ?? committed);
   }
 
   @override
   void didReplaceFormValue(SliderValue value) {
     // Normalization commits the corrected value and consumes this drag.
     // Detach before writing so the controller cannot also emit a cancel.
+    _corrected = null;
     final alreadyFinished = !_dragging && _terminalValue == widget.value;
     _gesture++;
     _releaseDrag();
@@ -999,7 +1037,7 @@ class _SliderState extends State<Slider>
                         >(() => _SliderTap(available), (tap) {
                           tap.onTapUp = (details) {
                             if (_superseded) return;
-                            final model = widget._controller?.value;
+                            final model = _liveValue;
                             if (model != null) {
                               _currentValue = _normalize(model);
                             }
@@ -1255,7 +1293,7 @@ class _SliderState extends State<Slider>
     final current = describe(_currentValue);
     void adjust(bool increase) {
       if (!mounted || !enabled || _dragging) return;
-      final model = widget._controller?.value;
+      final model = _liveValue;
       if (model != null) _currentValue = _normalize(model);
       final position = _snap(start ? _currentValue.start : _currentValue.end);
       final delta = increase

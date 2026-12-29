@@ -2722,8 +2722,9 @@ class FormController extends ChangeNotifier {
     final seen = <Object?>[field.value];
     _ValidatorResultStash? pending;
 
-    // If a submit temporarily covers a normal validation, wait for the
-    // submit to finish or be cancelled before consuming its result.
+    // A submitted validator can await getError(), even through another
+    // future. Only defer publication, never completion of that future.
+    bool deferred = false;
     late FutureOr<ValidationResult?> Function(FutureOr<ValidationResult?>) resolve;
     FutureOr<ValidationResult?> publishWhenCurrent(
       ValidationResult? value,
@@ -2733,9 +2734,31 @@ class FormController extends ChangeNotifier {
       final active = _submittedChecks[key];
       if (active != null && identical(active.previous, pending) &&
           active.resume != null && !active.resume!.isCompleted) {
-        return active.resume!.future.then(
-          (_) => publishWhenCurrent(value, result, replay),
-        );
+        deferred = true;
+        active.resume!.future.then((_) async {
+          // A synchronous retry can cover the same check again before
+          // cancellation handlers run. Follow only gates for this stash.
+          while (!_disposed && !identical(_validity[key], pending)) {
+            final next = _submittedChecks[key];
+            if (next == null ||
+                !identical(next.previous, pending) ||
+                next.resume == null ||
+                next.resume!.isCompleted) {
+              return;
+            }
+            await next.resume!.future;
+          }
+          if (_disposed) return;
+          final resumed = publishWhenCurrent(value, result, replay);
+          final resolved = resumed is Future<ValidationResult?>
+              ? await resumed
+              : resumed;
+          if (_disposed || !identical(_validity[key], pending)) return;
+          _publish(key, _ValidatorResultStash(resolved, mode));
+          _scheduleNotification();
+        });
+        if (value is ReplaceResult && replay) return invalid();
+        return value;
       }
       if (identical(entry?._pendingSource, result)) {
         entry?._pendingSource = null;
@@ -2812,7 +2835,7 @@ class FormController extends ChangeNotifier {
     }
     if (result is Future<ValidationResult?>) {
       result.then((value) {
-        if (!identical(_validity[key], stash)) return;
+        if (deferred || !identical(_validity[key], stash)) return;
         final completed = _ValidatorResultStash(value, mode);
         if (_pending != null && seen.length == 1 &&
             _submittedChecks[key]?.resume != null) {

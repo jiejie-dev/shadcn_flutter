@@ -59,12 +59,13 @@ void main() {
           expect(reference[key], values[2], reason: key);
         }
       }
-      final steps = List<int>.from(
-        config['slider_steps_100_samples_us'] as List,
-      )..sort();
-      expect(steps, hasLength(5));
-      expect(steps.first, greaterThan(0));
-      expect(reference['slider_steps_100'], steps[2]);
+      for (final name in ['slider_steps_100', 'reuse_1000']) {
+        final values = List<int>.from(config['${name}_samples_us'] as List)
+          ..sort();
+        expect(values, hasLength(5));
+        expect(values.first, greaterThan(0));
+        expect(reference[name], values[2], reason: name);
+      }
       final samples = <String, List<int>>{};
       Future<void> measure(String name, Future<void> Function() work) async {
         final timer = Stopwatch()..start();
@@ -85,10 +86,10 @@ void main() {
           c.addListener(() => notifications++);
           const source = FormKey<String>('source');
           int calls = 0;
-          Completer<ValidationResult?>? gate;
+          Future<ValidationResult?>? gate;
           final validator = ValidatorBuilder<String>((_) {
             calls++;
-            return gate?.future;
+            return gate;
           }, dependencies: const [source]);
           final page = ShadcnApp(
             home: Form(
@@ -123,7 +124,7 @@ void main() {
             final other = t.state<_FieldState>(find.byType(_Field).at(1));
             final request = Completer<ValidationResult?>();
             if (!other.mounted) fail('The edited field was unmounted');
-            gate = request;
+            gate = request.future;
             final pending = Future<SubmissionResult>.value(
               other.context.submitForm(),
             );
@@ -143,6 +144,29 @@ void main() {
             request.complete(null);
             await t.pumpAndSettle();
             expect(c.errors, isEmpty);
+          }
+          if (size == 1000) {
+            final request = Completer<ValidationResult?>();
+            gate = request.future;
+            if (!field.mounted) fail('The source field was unmounted');
+            c.revalidate(field.context, FormValidationMode.changed);
+            await t.pump();
+            gate =
+                c.getError(const FormKey<String>('f1'))
+                    as Future<ValidationResult?>;
+            SubmissionResult? completed;
+            calls = 0;
+            await measure('reuse_1000', () async {
+              final pending = field.context.submitForm();
+              expect(identical(pending, field.context.submitForm()), isTrue);
+              Future.value(pending).then((v) => completed = v);
+              request.complete(null);
+              await t.pumpAndSettle();
+            });
+            expect(completed?.cancelled, isFalse);
+            expect(c.errors, isEmpty);
+            expect(calls, size - 1);
+            gate = null;
           }
           final beforeDispose = notifications;
           await measure('dispose_$size', clear);
