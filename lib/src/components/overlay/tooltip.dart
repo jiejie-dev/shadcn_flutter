@@ -546,8 +546,16 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
     ValueNotifier<bool> isClosed = ValueNotifier(false);
     late OverlayEntry overlayEntry;
     final OverlayPopoverEntry<T> popoverEntry = OverlayPopoverEntry();
-    final completer = popoverEntry.completer;
-    final animationCompleter = popoverEntry.animationCompleter;
+    popoverEntry.animationFuture.whenComplete(isClosed.dispose);
+
+    Future<void> close([T? value]) {
+      if (!popoverEntry.isCompleted) {
+        popoverEntry.completer.complete(value);
+        isClosed.value = true;
+      }
+      return popoverEntry.animationFuture;
+    }
+
     overlayEntry = OverlayEntry(
       builder: (innerContext) {
         return RepaintBoundary(
@@ -563,14 +571,11 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
                           ? const Interval(0, 2 / 3)
                           : Curves.linear,
                       duration: isClosed.value
-                          ? (showDuration ?? kDefaultDuration)
-                          : (dismissDuration ??
-                              const Duration(milliseconds: 100)),
+                          ? (dismissDuration ?? kDefaultDuration)
+                          : (showDuration ?? const Duration(milliseconds: 100)),
                       onEnd: (value) {
                         if (value == 0.0 && isClosed.value) {
                           popoverEntry.remove();
-                          popoverEntry.dispose();
-                          animationCompleter.complete();
                         }
                       },
                       builder: (innerContext, animation) {
@@ -578,11 +583,7 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
                         var popoverAnchor = PopoverOverlayWidget(
                           animation: animation,
                           onTapOutside: () {
-                            if (isClosed.value) return;
-                            if (!modal) {
-                              isClosed.value = true;
-                              completer.complete();
-                            }
+                            if (!modal) close();
                           },
                           key: key,
                           anchorContext: context,
@@ -606,22 +607,9 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
                           allowInvertHorizontal: allowInvertHorizontal,
                           allowInvertVertical: allowInvertVertical,
                           data: data,
-                          onClose: () {
-                            if (isClosed.value) return Future.value();
-                            isClosed.value = true;
-                            completer.complete();
-                            return animationCompleter.future;
-                          },
-                          onImmediateClose: () {
-                            popoverEntry.remove();
-                            completer.complete();
-                          },
-                          onCloseWithResult: (value) {
-                            if (isClosed.value) return Future.value();
-                            isClosed.value = true;
-                            completer.complete(value as T);
-                            return animationCompleter.future;
-                          },
+                          onClose: close,
+                          onImmediateClose: popoverEntry.remove,
+                          onCloseWithResult: (value) => close(value as T?),
                         );
                         return popoverAnchor;
                       });

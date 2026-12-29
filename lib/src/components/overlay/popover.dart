@@ -64,9 +64,17 @@ class PopoverOverlayHandler extends OverlayHandler {
       );
     }
     final OverlayPopoverEntry<T> popoverEntry = OverlayPopoverEntry();
-    final completer = popoverEntry.completer;
-    final animationCompleter = popoverEntry.animationCompleter;
-    ValueNotifier<bool> isClosed = ValueNotifier(false);
+    final isClosed = ValueNotifier(false);
+    popoverEntry.animationFuture.whenComplete(isClosed.dispose);
+
+    Future<void> close([T? value]) {
+      if (!popoverEntry.isCompleted) {
+        popoverEntry.completer.complete(value);
+        isClosed.value = true;
+      }
+      return popoverEntry.animationFuture;
+    }
+
     OverlayEntry? barrierEntry;
     late OverlayEntry overlayEntry;
     if (modal) {
@@ -75,9 +83,7 @@ class PopoverOverlayHandler extends OverlayHandler {
           builder: (context) {
             return GestureDetector(
               onTap: () {
-                if (!barrierDismissable || isClosed.value) return;
-                isClosed.value = true;
-                completer.complete();
+                if (barrierDismissable) close();
               },
             );
           },
@@ -88,9 +94,7 @@ class PopoverOverlayHandler extends OverlayHandler {
             return Listener(
               behavior: HitTestBehavior.translucent,
               onPointerDown: (event) {
-                if (!barrierDismissable || isClosed.value) return;
-                isClosed.value = true;
-                completer.complete();
+                if (barrierDismissable) close();
               },
             );
           },
@@ -114,25 +118,18 @@ class PopoverOverlayHandler extends OverlayHandler {
                           ? const Interval(0, 2 / 3)
                           : Curves.linear,
                       duration: isClosed.value
-                          ? (showDuration ?? kDefaultDuration)
-                          : (dismissDuration ??
-                              const Duration(milliseconds: 100)),
+                          ? (dismissDuration ?? kDefaultDuration)
+                          : (showDuration ?? const Duration(milliseconds: 100)),
                       onEnd: (value) {
                         if (value == 0.0 && isClosed.value) {
                           popoverEntry.remove();
-                          popoverEntry.dispose();
-                          animationCompleter.complete();
                         }
                       },
                       builder: (innerContext, animation) {
                         var popoverAnchor = PopoverOverlayWidget(
                           animation: animation,
                           onTapOutside: () {
-                            if (isClosed.value) return;
-                            if (!modal) {
-                              isClosed.value = true;
-                              completer.complete();
-                            }
+                            if (!modal) close();
                           },
                           key: key,
                           anchorContext: context,
@@ -155,22 +152,9 @@ class PopoverOverlayHandler extends OverlayHandler {
                           allowInvertHorizontal: allowInvertHorizontal,
                           allowInvertVertical: allowInvertVertical,
                           data: data,
-                          onClose: () {
-                            if (isClosed.value) return Future.value();
-                            isClosed.value = true;
-                            completer.complete();
-                            return animationCompleter.future;
-                          },
-                          onImmediateClose: () {
-                            popoverEntry.remove();
-                            completer.complete();
-                          },
-                          onCloseWithResult: (value) {
-                            if (isClosed.value) return Future.value();
-                            isClosed.value = true;
-                            completer.complete(value as T);
-                            return animationCompleter.future;
-                          },
+                          onClose: close,
+                          onImmediateClose: popoverEntry.remove,
+                          onCloseWithResult: (value) => close(value as T?),
                         );
                         return popoverAnchor;
                       }),
@@ -404,6 +388,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
           widget.onClose?.call();
         }
       });
+      WidgetsBinding.instance.ensureVisualUpdate();
     }
   }
 
@@ -722,7 +707,6 @@ class OverlayPopoverEntry<T> implements OverlayCompleter<T> {
   final Completer<T?> animationCompleter = Completer();
 
   bool _removed = false;
-  bool _disposed = false;
 
   @override
   bool get isCompleted => completer.isCompleted;
@@ -743,17 +727,18 @@ class OverlayPopoverEntry<T> implements OverlayCompleter<T> {
   void remove() {
     if (_removed) return;
     _removed = true;
+    // The overlay may never have built, or a result may already have been
+    // returned while it animates out. Finish both futures exactly once.
+    if (!completer.isCompleted) completer.complete();
     _overlayEntry.remove();
     _barrierEntry?.remove();
+    _overlayEntry.dispose();
+    _barrierEntry?.dispose();
+    if (!animationCompleter.isCompleted) animationCompleter.complete();
   }
 
   @override
-  void dispose() {
-    if (_disposed) return;
-    _disposed = true;
-    _overlayEntry.dispose();
-    _barrierEntry?.dispose();
-  }
+  void dispose() => remove();
 
   @override
   Future<T?> get future => completer.future;
@@ -1236,8 +1221,12 @@ class PopoverController extends ChangeNotifier {
   /// Schedules closure of all popovers. Called automatically when the
   /// controller is disposed.
   void disposePopovers() {
-    for (Popover key in _openPopovers) {
-      key.closeLater();
+    for (final popover in _openPopovers) {
+      if (_disposed && popover.entry is OverlayPopoverEntry) {
+        popover.remove();
+      } else {
+        popover.closeLater();
+      }
     }
   }
 

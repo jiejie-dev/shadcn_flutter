@@ -2328,6 +2328,9 @@ class FormController extends ChangeNotifier {
   })>{};
   bool _inSubmitPass = false;
   final _forwarded = <FormKey, _CoveredReplacement>{};
+  // Keep the identity until the final pass: a sibling may still be awaiting
+  // the old check after the source has committed a newer correction.
+  final _supersededChecks = <_ValidatorResultStash>{};
 
   final _dependents = <FormKey, Set<FormKey>>{};
   final _sources = <FormKey, Set<FormKey>>{};
@@ -2422,6 +2425,7 @@ class FormController extends ChangeNotifier {
 
   void _changed() {
     _revision++;
+    _supersededChecks.clear();
     _forwarded.clear();
     if (_submittedChecks.isNotEmpty) {
       _submittedChecks.forEach((key, check) {
@@ -2720,6 +2724,15 @@ class FormController extends ChangeNotifier {
     _publish(key, stash);
   }
 
+  void _retireSubmittedCheck(FormKey key) {
+    final check = _submittedChecks.remove(key);
+    if (check == null) return;
+    if (check.resume != null) {
+      _supersededChecks.add(check.previous!);
+      check.resume!.complete();
+    }
+  }
+
   void _commitReplacement(FormKey key, FormValueState field, Object? value) {
     _attachedInputs[key] = FormValueState(
       value: value,
@@ -2747,12 +2760,13 @@ class FormController extends ChangeNotifier {
         continue;
       }
       _commitReplacement(key, field, correction.value);
-      _submittedChecks.remove(key)?.resume?.complete();
+      _retireSubmittedCheck(key);
     }
     _forwarded.clear();
   }
 
   void _finishSubmittedChecks() {
+    _supersededChecks.clear();
     _forwarded.clear();
     for (final check in _submittedChecks.values) {
       check.resume?.complete();
@@ -2868,14 +2882,20 @@ class FormController extends ChangeNotifier {
       }
       if (result is _CoveredReplacement) {
         final source = result.key;
-        if (_attachedInputs[source]?.value == result.value) return null;
+        // Finishing a borrowed validation must still commit this field's
+        // own normalization chain. Only the originating check can write A.
+        if (_attachedInputs[source]?.value == result.value ||
+            (mode == FormValidationMode.submitted &&
+                _supersededChecks.contains(result.source))) {
+          return resolve(null);
+        }
         if (mode != FormValidationMode.submitted ||
             !identical(_submittedChecks[source]?.previous, result.source)) {
           return invalid();
         }
         if (source != key) {
           _forwarded[source] = result;
-          return null;
+          return resolve(null);
         }
       }
       if (result is ReplaceResult && result._key != null && result._key != key) {
@@ -2905,7 +2925,7 @@ class FormController extends ChangeNotifier {
     pending = stash;
     if (seen.length > 1 && result is! Future) {
       // A replacement invalidates checks for the unnormalized input.
-      _submittedChecks.remove(key)?.resume?.complete();
+      _retireSubmittedCheck(key);
       _publish(key, stash);
     } else {
       _publishValidation(key, stash);
@@ -2918,7 +2938,7 @@ class FormController extends ChangeNotifier {
             _submittedChecks[key]?.resume != null) {
           _publishValidation(key, completed);
         } else {
-          _submittedChecks.remove(key)?.resume?.complete();
+          _retireSubmittedCheck(key);
           _publish(key, completed);
         }
         _scheduleNotification();

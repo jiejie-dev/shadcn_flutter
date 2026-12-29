@@ -63,6 +63,7 @@ void main() {
         'slider_steps_100',
         'reuse_1000',
         'reuse_correction_100',
+        'popover_lifecycle',
       ]) {
         final values = List<int>.from(config['${name}_samples_us'] as List)
           ..sort();
@@ -405,6 +406,44 @@ void main() {
         expect(find.text('popup'), findsNothing);
         expect(find.text('message'), findsNothing);
         expect(find.text('dialog'), findsNothing);
+        // Drive the real popover handler, including exits that never animate.
+        final controller = PopoverController();
+        await measure('popover_lifecycle', () async {
+          final results = <int?>[];
+          for (final mode in [
+            'beforeBuild',
+            'immediate',
+            'result',
+            'animated',
+          ]) {
+            controller
+                .show<int>(
+                  context: context,
+                  alignment: Alignment.topLeft,
+                  handler: const PopoverOverlayHandler(),
+                  builder: (_) => const Text('popover'),
+                )
+                .then(results.add);
+            final handle = controller.openPopovers.single;
+            if (mode != 'beforeBuild') {
+              await t.pumpAndSettle();
+              expect(find.text('popover'), findsOneWidget);
+            }
+            if (mode == 'result') {
+              handle.currentState!.closeWithResult(42);
+              handle.close(true);
+            } else {
+              controller.close(mode == 'immediate');
+            }
+            await t.pumpAndSettle();
+            expect(handle.entry.isCompleted, isTrue);
+            expect(handle.entry.isAnimationCompleted, isTrue);
+            expect(find.text('popover'), findsNothing);
+          }
+          expect(results, [null, null, 42, null]);
+          expect(controller.openPopovers, isEmpty);
+        });
+        controller.dispose();
         await clear();
 
         for (final hz in [60, 120]) {

@@ -98,6 +98,13 @@
     2808,
     6197
   ],
+  "popover_lifecycle_samples_us": [
+    11468,
+    12766,
+    17734,
+    8095,
+    7265
+  ],
   "median_us": {
     "mount_1000": 29918,
     "dependents_1000": 961,
@@ -121,6 +128,7 @@
     "cancel_5000": 3249,
     "slider_steps_100": 1947,
     "reuse_1000": 23378,
-    "reuse_correction_100": 2808
+    "reuse_correction_100": 2808,
+    "popover_lifecycle": 11468
   }
 }

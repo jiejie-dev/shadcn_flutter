@@ -728,25 +728,35 @@ class _SliderState extends State<Slider>
   int? _pointer;
   int _gesture = 0;
   SliderValue? _terminalValue;
-  SliderValue? _corrected;
   bool _syncScheduled = false;
   SliderController? _correctionModel;
 
   void _clearCorrection() {
-    _correctionModel?.removeListener(_clearCorrection);
+    _correctionModel?.removeListener(_modelWrite);
     _correctionModel = null;
-    _corrected = null;
   }
 
-  // The supplier applies replacements after the frame. Until then the form
-  // already owns the corrected value, unless a newer model write intervenes.
-  SliderValue? get _liveValue {
-    final model = widget._controller?.value;
-    if (_corrected != null && (model == null || model == _terminalValue)) {
-      return _corrected;
-    }
-    return model;
+  // Report every intervening write, even A -> B -> A. The form entry then
+  // drops its pending post-frame replacement before it can change the model.
+  void _modelWrite() {
+    final model = _correctionModel;
+    if (model == null || !mounted) return;
+    _terminalValue = null;
+    formValue = _external(_normalize(model.value));
   }
+
+  // Submission may have finished in a microtask or inside a callback, while
+  // the supplier is still waiting for the frame. Read at the point of use.
+  SliderValue? get _corrected {
+    if (!widget._managed || _terminalValue == null) return null;
+    final key = Data.maybeFind<FormFieldHandle>(context)?.formKey;
+    if (key == null) return null;
+    final published = Data.maybeFind<FormController>(context)?.getValue(key);
+    return published is SliderValue && published != formValue ? published : null;
+  }
+
+  SliderValue? get _liveValue => _corrected ?? widget._controller?.value;
+
   bool _superseded = false;
   SliderController? _recognizing;
 
@@ -885,7 +895,10 @@ class _SliderState extends State<Slider>
       widget.onChangeEnd?.call(before);
       return;
     }
-    if (!superseded && value != before) widget.onChanged?.call(value);
+    if (!superseded && value != before) {
+      _clearCorrection();
+      widget.onChanged?.call(value);
+    }
     if (!mounted || _gesture != epoch) return;
     _finish(value);
     if (!mounted || _gesture != epoch) return;
@@ -974,39 +987,11 @@ class _SliderState extends State<Slider>
     // An end handler may synchronously call submitForm before the next build.
     final effective = _external(_normalize(committed));
     formValue = effective;
-    final key = Data.maybeFind<FormFieldHandle>(context)?.formKey;
-    final form = key == null ? null : Data.maybeFind<FormController>(context);
-    void readCorrection() {
-      if (key == null || form == null) return;
-      final published = form.getValue(key);
-      _corrected = published is SliderValue && published != effective
-          ? published
-          : null;
+    if (Data.maybeFind<FormFieldHandle>(context) != null) {
+      _correctionModel = widget._controller;
+      _correctionModel?.addListener(_modelWrite);
     }
-
-    readCorrection();
-    final epoch = _gesture;
-    final model = widget._controller;
-    var written = false;
-    void markWrite() => written = true;
-    model?.addListener(markWrite);
-    try {
-      widget.onChangeEnd?.call(_corrected ?? committed);
-    } finally {
-      model?.removeListener(markWrite);
-    }
-    if (!mounted || epoch != _gesture) return;
-    // The end handler can run submitted-only validators. Re-read without
-    // firing the callback twice, unless the application replaced the model.
-    if (written) {
-      _clearCorrection();
-      return;
-    }
-    readCorrection();
-    if (_corrected != null) {
-      _correctionModel = model;
-      model?.addListener(_clearCorrection);
-    }
+    widget.onChangeEnd?.call(_corrected ?? committed);
   }
 
   @override
@@ -1089,8 +1074,8 @@ class _SliderState extends State<Slider>
                             _gesture++;
                             _dragging = true;
                             widget._controller?.addListener(_controllerChanged);
-                            _dragOrigin =
-                                widget._controller?.value ?? widget.value;
+                            _dragOrigin = _liveValue ?? widget.value;
+                            _clearCorrection();
                             _preview = null;
                             if (_superseded) {
                               _cancelDrag(defer: true, external: true);
