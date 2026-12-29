@@ -329,6 +329,15 @@ class _AutoCompleteState extends State<AutoComplete> {
     }
   }
 
+  @override
+  void dispose() {
+    _suggestions.removeListener(_onSuggestionsChanged);
+    _popoverController.dispose();
+    _suggestions.dispose();
+    _selectedIndex.dispose();
+    super.dispose();
+  }
+
   void _onSuggestionsChanged() {
     if ((_suggestions.value.isEmpty && _popoverController.hasOpenPopover) ||
         !_isFocused) {
@@ -341,7 +350,9 @@ class _AutoCompleteState extends State<AutoComplete> {
       _popoverController.show(
         context: context,
         handler: const PopoverOverlayHandler(),
+        dismissBackdropFocus: false,
         builder: (context) {
+          if (!mounted) return const SizedBox.shrink();
           final theme = Theme.of(context);
           final densityGap = theme.density.baseGap * theme.scaling;
           final compTheme =
@@ -371,6 +382,11 @@ class _AutoCompleteState extends State<AutoComplete> {
                               suggestion: suggestion,
                               selected: index == _selectedIndex.value,
                               onSelected: () {
+                                if (!mounted || !_isFocused ||
+                                    index >= _suggestions.value.length ||
+                                    _suggestions.value[index] != suggestion) {
+                                  return;
+                                }
                                 _selectedIndex.value = index;
                                 _handleProceed();
                               },
@@ -398,6 +414,7 @@ class _AutoCompleteState extends State<AutoComplete> {
   }
 
   void _handleProceed() {
+    if (!mounted || !_isFocused || !_popoverController.hasOpenPopover) return;
     final selectedIndex = _selectedIndex.value;
     if (selectedIndex < 0 || selectedIndex >= _suggestions.value.length) {
       return;
@@ -427,9 +444,15 @@ class _AutoCompleteState extends State<AutoComplete> {
   }
 
   void _onFocusChanged(bool focused) {
+    if (!mounted || focused == _isFocused) return;
     _isFocused = focused;
     if (!focused) {
       _popoverController.close();
+      return;
+    }
+    if (_suggestions.value.isNotEmpty) {
+      _onSuggestionsChanged();
+      _selectedIndex.value = 0;
     }
   }
 

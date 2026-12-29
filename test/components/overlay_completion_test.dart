@@ -81,6 +81,39 @@ void main() {
     DialogOverlayHandler(),
     FullScreenDialogOverlayHandler(),
   ]) {
+    if (handler is PopoverOverlayHandler ||
+        handler is FixedTooltipOverlayHandler) {
+      testWidgets('${handler.runtimeType} resets imperative layout on reopen', (
+        t,
+      ) async {
+        await mount(t);
+        final key = GlobalKey<OverlayHandlerStateMixin>();
+        final first = show(handler, key: key);
+        await t.pumpAndSettle();
+        final state = first.currentState as PopoverOverlayWidgetState;
+        final oldOffset = state.offset;
+        final oldAlignment = state.alignment;
+        final oldFollow = state.follow;
+        controller.offset = const Offset(80, 0);
+        controller.alignment = Alignment.bottomRight;
+        controller.follow = !oldFollow;
+        await t.pumpAndSettle();
+        expect(state.offset, const Offset(80, 0));
+        final next = show(handler, key: key, text: 'second');
+        await t.pumpAndSettle();
+        final current = next.currentState as PopoverOverlayWidgetState;
+        expect(current.offset, oldOffset);
+        expect(current.alignment, oldAlignment);
+        expect(current.follow, oldFollow);
+        controller.offset = const Offset(8, 8);
+        controller.offset = null;
+        await t.pumpAndSettle();
+        expect(current.offset, isNull);
+        controller.close(true);
+        await t.pumpAndSettle();
+        expect(results, [null, null]);
+      });
+    }
     for (final action in ['immediate', 'later', 'result', 'replaceTwice']) {
       testWidgets('${handler.runtimeType} same frame key reuse $action', (
         t,

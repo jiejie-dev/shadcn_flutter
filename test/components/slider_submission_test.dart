@@ -55,6 +55,87 @@ void main() {
       .firstWhere((s) => s.properties.slider == true)
       .properties;
   for (final internal in [true, false]) {
+    for (final action in [
+      'start',
+      'startMove',
+      'startFrame',
+      'step',
+      'tap',
+      'snap',
+      'asyncSnap',
+      'cancelSnap',
+    ]) {
+      testWidgets(
+        'one terminal event and one grid value $action internal=$internal',
+        (t) async {
+          var correcting = false;
+          final offGrid = action.toLowerCase().contains('snap');
+          final target = SliderValue.single(
+            action == 'step'
+                ? 1
+                : offGrid
+                ? .73
+                : .7,
+          );
+          final expected = SliderValue.single(action == 'step' ? 1 : .7);
+          void submit() {
+            correcting = true;
+            t.element(slider).submitForm();
+            correcting = false;
+          }
+
+          await t.pumpWidget(
+            page(
+              internal: internal,
+              start: action.startsWith('start') ? submit : null,
+              validator: ValidatorBuilder<SliderValue>((v) {
+                if (!correcting || v != initial) return null;
+                final r = ReplaceResult<SliderValue>(
+                  target,
+                  state: FormValidationMode.submitted,
+                );
+                return action == 'asyncSnap' ? Future.value(r) : r;
+              }),
+            ),
+          );
+          await t.pumpAndSettle();
+          if (!action.startsWith('start')) submit();
+          if (action == 'asyncSnap') await t.idle();
+          if (action == 'tap') {
+            await t.tapAt(
+              t.getTopLeft(slider) + Offset(t.getSize(slider).width * .70, 8),
+            );
+          } else if (action == 'step') {
+            props(t).onIncrease!();
+          } else {
+            final d = await t.startGesture(t.getCenter(slider));
+            await d.moveBy(const Offset(30, 0));
+            if (action == 'startFrame') {
+              await t.pump();
+              expect(ends, isEmpty);
+            }
+            if (action == 'startMove') {
+              await d.moveBy(Offset(t.getSize(slider).width / 10, 0));
+            }
+            if (action == 'cancelSnap') {
+              await d.cancel();
+            } else {
+              await d.up();
+            }
+          }
+          final result = action == 'startMove'
+              ? const SliderValue.single(.8)
+              : expected;
+          await t.pumpAndSettle();
+          expect(saved, [expected, if (action != 'cancelSnap') result]);
+          expect(ends, [if (action != 'cancelSnap') result]);
+          expect(changes, [expected, if (result != expected) result]);
+          expect(form.getValue(key), result);
+          expect(t.widget<Slider>(slider).value, result);
+          if (!internal) expect(model.value, result);
+        },
+      );
+    }
     for (final action in ['tap', 'drag', 'keyboard', 'semantics']) {
       testWidgets('submit synchronously on $action internal=$internal', (
         t,
@@ -219,6 +300,55 @@ void main() {
       expect(t.widget<Slider>(slider).value, expected);
       expect(form.getValue(key), expected);
     });
+  }
+  for (final async in [false, true]) {
+    for (final valid in [false, true]) {
+      testWidgets(
+        'revalidate clamped range before submit async=$async valid=$valid',
+        (t) async {
+          const original = SliderValue.ranged(.2, .7);
+          const raw = SliderValue.ranged(1.4, .32);
+          const snapped = SliderValue.ranged(.3, 1);
+          model.value = original;
+          final checked = <SliderValue?>[];
+          var submitting = false;
+          await t.pumpWidget(
+            page(
+              submit: false,
+              validator: ValidatorBuilder<SliderValue>((v) {
+                if (!submitting) return null;
+                checked.add(v);
+                if (v == original) {
+                  const replacement = ReplaceResult<SliderValue>(
+                    raw,
+                    state: FormValidationMode.submitted,
+                  );
+                  return async ? Future.value(replacement) : replacement;
+                }
+                if (!valid && v == snapped) {
+                  return const InvalidResult(
+                    'range',
+                    state: FormValidationMode.submitted,
+                  );
+                }
+                return null;
+              }),
+            ),
+          );
+          await t.pumpAndSettle();
+          submitting = true;
+          t.element(slider).submitForm();
+          await t.pumpAndSettle();
+          expect(checked, containsAllInOrder([original, snapped]));
+          expect(checked, isNot(contains(raw)));
+          expect(saved, [if (valid) snapped]);
+          expect(model.value, valid ? snapped : original);
+          expect(form.getValue(key), model.value);
+          expect(changes, [if (valid) snapped]);
+          expect(ends, changes);
+        },
+      );
+    }
   }
   testWidgets('range steps use the updated peer and new position', (t) async {
     model.setRange(.2, .7);

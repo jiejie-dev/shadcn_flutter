@@ -359,7 +359,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
 
   @override
   set offset(Offset? offset) {
-    if (offset != null) {
+    if (_offset != offset) {
       setState(() {
         _offset = offset;
       });
@@ -369,6 +369,10 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
   @override
   void initState() {
     super.initState();
+    _resetLayout();
+  }
+
+  void _resetLayout() {
     _offset = widget.offset;
     _position = widget.position;
     _alignment = widget.alignment;
@@ -408,6 +412,12 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
   @override
   void didUpdateWidget(covariant PopoverOverlayWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // A new entry can inherit this State through its GlobalKey. Imperative
+    // changes belong to the previous entry, even if both configs are equal.
+    if (oldWidget.onClose != widget.onClose) {
+      _resetLayout();
+      return;
+    }
     if (oldWidget.alignment != widget.alignment) {
       _alignment = widget.alignment;
     }

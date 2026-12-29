@@ -1,9 +1,103 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../test_helper.dart';
 
 void main() {
+  for (final tap in [false, true]) {
+    testWidgets('accept initial suggestion tap=$tap', (t) async {
+      final text = TextEditingController();
+      final focus = FocusNode();
+      addTearDown(text.dispose);
+      addTearDown(focus.dispose);
+      await t.pumpWidget(
+        ShadcnApp(
+          home: Center(
+            child: SizedBox(
+              width: 300,
+              child: AutoComplete(
+                suggestions: const ['apple', 'orange'],
+                child: TextField(controller: text, focusNode: focus),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      focus.requestFocus();
+      await t.pumpAndSettle();
+      if (tap) {
+        await t.tap(find.text('orange'));
+      } else {
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await t.pump();
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      }
+      await t.pumpAndSettle();
+      expect(text.text, 'orange');
+      expect(find.text('apple'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  }
+  for (final mode in ['initial', 'refocus', 'detach', 'clear', 'replace']) {
+    testWidgets('autocomplete focus and popup lifetime $mode', (t) async {
+      final phase = ValueNotifier(0);
+      addTearDown(phase.dispose);
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      await t.pumpWidget(
+        ShadcnApp(
+          home: Center(
+            child: SizedBox(
+              width: 300,
+              child: ValueListenableBuilder<int>(
+                valueListenable: phase,
+                builder: (_, s, ch) {
+                  if (s == 2) return const Text('other');
+                  return AutoComplete(
+                    suggestions: s == 3
+                        ? const ['new item']
+                        : mode == 'initial' || s == 1
+                        ? const ['first item']
+                        : const [],
+                    child: TextField(focusNode: focus),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('first item'), findsNothing);
+      focus.requestFocus();
+      await t.pumpAndSettle();
+      if (mode != 'initial') {
+        phase.value = 1;
+        await t.pumpAndSettle();
+      }
+      expect(find.text('first item'), findsOneWidget);
+      if (mode == 'refocus') {
+        focus.unfocus();
+        await t.pumpAndSettle();
+        expect(find.text('first item'), findsNothing);
+        focus.requestFocus();
+        await t.pumpAndSettle();
+        expect(find.text('first item'), findsOneWidget);
+      }
+      if (mode == 'replace') {
+        phase.value = 3;
+        await t.pumpAndSettle();
+        expect(find.text('new item'), findsOneWidget);
+      }
+      phase.value = mode == 'clear' ? 0 : 2;
+      await t.pumpAndSettle();
+      expect(find.text('first item'), findsNothing);
+      expect(find.text('new item'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  }
   group('AutoComplete', () {
     testWidgets('renders child widget', (tester) async {
       await tester.pumpWidget(

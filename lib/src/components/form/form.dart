@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' as widgets;
 
 import '../../../shadcn_flutter.dart';
+import 'replacement_normalizer.dart';
 
 /// Abstract base class for implementing form field validation logic.
 ///
@@ -2805,6 +2806,15 @@ class FormController extends ChangeNotifier {
     // A submitted validator can await getError(), even through another
     // future. Only defer publication, never completion of that future.
     bool deferred = false;
+    Object? normalize(Object? value) {
+      final supplier = entry?._supplier;
+      if (supplier == null || !supplier.mounted) return value;
+      final Object target = supplier;
+      return target is ReplacementNormalizer
+          ? target.normalizeReplacement(value)
+          : value;
+    }
+
     bool canReplace(Object? next) =>
         seen.length < 9 &&
         !seen.contains(next) &&
@@ -2849,11 +2859,12 @@ class FormController extends ChangeNotifier {
           if (replay || (value._key != null && value._key != key)) {
             return _CoveredInvalid(invalid(), key, pending!);
           }
-          if (value.value != seen.last) {
-            if (!canReplace(value.value)) {
+          final next = normalize(value.value);
+          if (next != seen.last) {
+            if (!canReplace(next)) {
               return _CoveredInvalid(invalid(), key, pending!);
             }
-            return key._covered(value.value, mode, pending!);
+            return key._covered(next, mode, pending!);
           }
         } else if (value is InvalidResult) {
           return _CoveredInvalid(value, key, pending!);
@@ -2926,10 +2937,12 @@ class FormController extends ChangeNotifier {
         return invalid();
       }
       if (result is ReplaceResult && result.value != seen.last) {
-        final next = result.value;
-        if (!canReplace(next)) return invalid();
-        seen.add(next);
-        return resolve(_validate(context, field.validator!, next, mode));
+        final next = normalize(result.value);
+        if (next != seen.last) {
+          if (!canReplace(next)) return invalid();
+          seen.add(next);
+          return resolve(_validate(context, field.validator!, next, mode));
+        }
       }
       if (result != null && result is! ReplaceResult) {
         return result.attach(key);

@@ -1244,6 +1244,7 @@ class _DrawerOverlayWrapper extends StatefulWidget {
   final Widget child;
   final Completer completer;
   const _DrawerOverlayWrapper({
+    super.key,
     required this.child,
     required this.completer,
   });
@@ -1352,6 +1353,7 @@ DrawerOverlayCompleter<T?> openRawDrawer<T>({
     autoOpen: autoOpen,
     builder: (context, extraSize, size, padding, stackIndex) {
       return _DrawerOverlayWrapper(
+        key: key,
         completer: completer,
         child: Builder(builder: (context) {
           return builder(context, extraSize, size, padding, stackIndex);
@@ -1448,10 +1450,14 @@ DrawerOverlayCompleter<T?> openRawDrawer<T>({
           }
         : (context, child, animation, stackIndex) => child,
     barrierBuilder: (context, child, animation, stackIndex) {
-      if (stackIndex > 0) {
-        if (!transformBackdrop) {
-          return null;
-        }
+      if (stackIndex > 0 && !transformBackdrop) {
+        // Keep a hit target without painting a second backdrop.
+        return Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: barrierDismissible ? () => closeDrawer(context) : null,
+          ),
+        );
       }
       return Positioned(
         top: -9999,
@@ -1877,22 +1883,30 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
   /// Returns a [Future] that completes when the close animation finishes.
   Future<void> close([T? result]) {
     final pending = widget.completer;
-    if (!pending.isCompleted && !_closing) {
-      _closing = true;
-      // A drag or the owner's controller can interrupt the exit ticker.
-      _controlledAnimation
-          .forward(0, Curves.easeOutCubic)
-          .whenCompleteOrCancel(() {
+    if (!pending.isCompleted && _finishClosing == null) {
+      void finish() {
         if (!pending.isCompleted) pending.complete(result);
-      });
+      }
+
+      _finishClosing = finish;
+      if (!TickerMode.getValuesNotifier(context).value.enabled) {
+        finish();
+      } else {
+        // A drag or the owner's controller can interrupt the exit ticker.
+        _controlledAnimation
+            .forward(0, Curves.easeOutCubic)
+            .whenCompleteOrCancel(finish);
+      }
     }
     return pending.future.then<void>((_) {});
   }
 
-  bool _closing = false;
+  VoidCallback? _finishClosing;
 
   @override
   Widget build(BuildContext context) {
+    // A new opaque route can mute a reverse animation already in progress.
+    if (!TickerMode.valuesOf(context).enabled) _finishClosing?.call();
     AlignmentGeometry alignment;
     Offset startFractionalOffset;
     var position = widget.position;
@@ -1938,21 +1952,11 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
         child: Data.inherit(
           data: _MountedOverlayEntryData(this),
           child: Builder(builder: (context) {
-            Widget barrier = (widget.modal
-                    ? widget.barrierBuilder(context, widget.backdrop,
-                        _controlledAnimation, widget.stackIndex)
-                    : null) ??
-                Positioned(
-                  top: -9999,
-                  left: -9999,
-                  right: -9999,
-                  bottom: -9999,
-                  child: GestureDetector(
-                    onTap: () {
-                      close();
-                    },
-                  ),
-                );
+            final barrier = widget.modal
+                ? widget.barrierBuilder(context, widget.backdrop,
+                        _controlledAnimation, widget.stackIndex) ??
+                    const Positioned.fill(child: AbsorbPointer())
+                : null;
             final extraSize =
                 Data.maybeOf<BackdropTransformData>(context)?.sizeDifference;
             Size additionalSize;
@@ -1998,10 +2002,11 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
               fit: StackFit.passthrough,
               children: [
                 IgnorePointer(
+                  ignoring: widget.modal,
                   child: widget.backdropBuilder(context, widget.backdrop,
                       _controlledAnimation, widget.stackIndex),
                 ),
-                barrier,
+                ?barrier,
                 Positioned.fill(
                   child: LayoutBuilder(builder: (context, constraints) {
                     return MediaQuery(
@@ -2277,6 +2282,9 @@ class SheetOverlayHandler extends OverlayHandler {
       context: context,
       transformBackdrop: false,
       useSafeArea: true,
+      key: key,
+      modal: modal,
+      useRootDrawerOverlay: rootOverlay,
       barrierDismissible: barrierDismissable,
       builder: (context, extraSize, size, padding, stackIndex) {
         final theme = Theme.of(context);

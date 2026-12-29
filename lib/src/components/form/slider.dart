@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart' as widgets;
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../../../shadcn_flutter.dart';
+import 'replacement_normalizer.dart';
 
 /// Reactive controller for managing slider state with value operations.
 ///
@@ -720,7 +721,12 @@ class _SliderTap extends gestures.TapGestureRecognizer {
 }
 
 class _SliderState extends State<Slider>
-    with FormValueSupplier<SliderValue, Slider> {
+    with FormValueSupplier<SliderValue, Slider>
+    implements ReplacementNormalizer {
+  @override
+  Object? normalizeReplacement(Object? value) =>
+      value is SliderValue ? _external(_normalize(value)) : value;
+
   late SliderValue
   _currentValue; // used for the thumb position (not the trackbar)
   SliderValue? _dragOrigin;
@@ -914,13 +920,9 @@ class _SliderState extends State<Slider>
       controller?.removeListener(markWrite);
     }
     if (!mounted || _gesture != epoch) return;
-    if (!superseded && value == before && before == _corrected) {
-      // A step clamped to a corrected endpoint must not republish the
-      // controller's stale, pre-correction value.
-      widget.onChangeEnd?.call(before);
-      return;
-    }
-    if (!superseded && value != before) {
+    // A tap or clamped step can acknowledge a pending correction. Commit it
+    // now so the post-frame replacement cannot send a second end event.
+    if (!superseded && (value != before || _corrected != null)) {
       _clearCorrection();
       widget.onChanged?.call(value);
     }
@@ -1098,8 +1100,7 @@ class _SliderState extends State<Slider>
                             _gesture++;
                             _dragging = true;
                             widget._controller?.addListener(_controllerChanged);
-                            final correction = _corrected;
-                            final live = correction ?? widget._controller?.value;
+                            final live = _liveValue;
                             _dragOrigin = live ?? widget.value;
                             _clearCorrection();
                             _preview = null;
@@ -1117,9 +1118,14 @@ class _SliderState extends State<Slider>
                             // Adopt a submitted correction before the first delta.
                             // The next build then acknowledges it without ending
                             // this gesture, even when no tick has been crossed.
-                            if (correction != null &&
-                                _dragging &&
-                                _corrected == correction) {
+                            if (!_dragging) return;
+                            final correction = _corrected;
+                            if (correction != null) {
+                              _dragOrigin = correction;
+                              _currentValue = _normalize(correction);
+                              _moveStart = _nearestStart(
+                                details.localPosition.dx / constraints.maxWidth,
+                              );
                               _preview = correction;
                               widget.onChanged?.call(correction);
                             }
