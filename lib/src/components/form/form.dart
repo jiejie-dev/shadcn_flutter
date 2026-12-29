@@ -745,6 +745,8 @@ class CompareWith<T extends Comparable<T>> extends Validator<T> {
   /// The form field key to compare against.
   final FormKey<T> key;
 
+  bool get _standardComparison => runtimeType == CompareWith<T>;
+
   /// The type of comparison to perform.
   final CompareType type;
 
@@ -957,6 +959,8 @@ class SafePasswordValidator extends Validator<String> {
 /// )
 /// ```
 class MinValidator<T extends num> extends Validator<T> {
+  bool get _standardRule => runtimeType == MinValidator<T>;
+
   /// The minimum acceptable value.
   final T min;
 
@@ -1022,6 +1026,8 @@ class MinValidator<T extends num> extends Validator<T> {
 /// )
 /// ```
 class MaxValidator<T extends num> extends Validator<T> {
+  bool get _standardRule => runtimeType == MaxValidator<T>;
+
   /// The maximum acceptable value.
   final T max;
 
@@ -1088,6 +1094,8 @@ class MaxValidator<T extends num> extends Validator<T> {
 /// )
 /// ```
 class RangeValidator<T extends num> extends Validator<T> {
+  bool get _standardRule => runtimeType == RangeValidator<T>;
+
   /// The minimum acceptable value.
   final T min;
 
@@ -1294,6 +1302,8 @@ class URLValidator extends Validator<String> {
 /// )
 /// ```
 class CompareTo<T extends Comparable<T>> extends Validator<T> {
+  bool get _standardRule => runtimeType == CompareTo<T>;
+
   /// The value to compare against.
   final T? value;
 
@@ -1422,27 +1432,26 @@ class CompositeValidator<T> extends Validator<T> {
   }
 
   FutureOr<ValidationResult?> _chainValidation(
-      BuildContext context, T? value, FormValidationMode state, int index) {
-    if (index >= validators.length) {
-      return null;
+    BuildContext context,
+    T? value,
+    FormValidationMode state,
+    int index,
+  ) {
+    // An idempotent normalization has already converged. Only a changed
+    // value must restart the chain in the controller.
+    bool proceed(ValidationResult? result) =>
+        result == null || (result is ReplaceResult && result.value == value);
+    for (var i = index; i < validators.length; i++) {
+      final result = validators[i].validate(context, value, state);
+      if (result is Future<ValidationResult?>) {
+        return result.then((next) {
+          if (!proceed(next) || !context.mounted) return next;
+          return _chainValidation(context, value, state, i + 1);
+        });
+      }
+      if (!proceed(result)) return result;
     }
-    var validator = validators[index];
-    var result = validator.validate(context, value, state);
-    if (result is Future<ValidationResult?>) {
-      return result.then((nextValue) {
-        if (nextValue != null) {
-          return nextValue;
-        }
-        if (!context.mounted) {
-          return null;
-        }
-        return _chainValidation(context, value, state, index + 1);
-      });
-    }
-    if (result != null) {
-      return result;
-    }
-    return _chainValidation(context, value, state, index + 1);
+    return null;
   }
 
   @override
@@ -1590,6 +1599,41 @@ class FormKey<T> extends LocalKey {
 
   /// Creates a [FormKey] with the specified key object.
   const FormKey(this.key);
+
+  // Index exact built-ins only. Custom validators and subclasses may
+  // choose dependencies dynamically via shouldRevalidate.
+  bool _collectDependencies(Validator rule, Set<FormKey> keys) {
+    final kind = rule.runtimeType;
+    if (rule is ValidatorBuilder && kind == ValidatorBuilder<T>) {
+      keys.addAll(rule.dependencies);
+    } else if (rule is ConditionalValidator &&
+        kind == ConditionalValidator<T>) {
+      keys.addAll(rule.dependencies);
+    } else if (rule is CompareWith && rule._standardComparison) {
+      keys.add(rule.key);
+    } else if (rule is ValidationMode && kind == ValidationMode<T>) {
+      return _collectDependencies(rule.validator, keys);
+    } else if (rule is NotValidator && kind == NotValidator<T>) {
+      return _collectDependencies(rule.validator, keys);
+    } else if (rule is CompositeValidator && kind == CompositeValidator<T>) {
+      return rule.validators.every((v) => _collectDependencies(v, keys));
+    } else if (rule is OrValidator && kind == OrValidator<T>) {
+      return rule.validators.every((v) => _collectDependencies(v, keys));
+    } else {
+      return (rule is MinValidator && rule._standardRule) ||
+          (rule is MaxValidator && rule._standardRule) ||
+          (rule is RangeValidator && rule._standardRule) ||
+          (rule is CompareTo && rule._standardRule) ||
+          kind == (NonNullValidator<T>) ||
+          kind == NotEmptyValidator ||
+          kind == LengthValidator ||
+          kind == SafePasswordValidator ||
+          kind == RegexValidator ||
+          kind == EmailValidator ||
+          kind == URLValidator;
+    }
+    return true;
+  }
 
   /// Gets the generic type parameter of this key.
   Type get type => T;
@@ -1837,11 +1881,9 @@ class FormEntryState extends State<FormEntry> with FormFieldHandle {
     var oldController = _controller;
     var newController = Data.maybeOf<FormController>(context);
     if (oldController != newController) {
-      oldController?.removeListener(_onControllerChanged);
       oldController?._detach(this);
       _controller = newController;
       _onControllerChanged();
-      newController?.addListener(_onControllerChanged);
       if (_cachedValue != null) {
         newController?.attach(
             context, this, _cachedValue?.value, widget.validator);
@@ -1851,7 +1893,6 @@ class FormEntryState extends State<FormEntry> with FormFieldHandle {
 
   @override
   void dispose() {
-    _controller?.removeListener(_onControllerChanged);
     _controller?._detach(this);
     _toWaitCounter++;
     _validity.dispose();
@@ -2254,6 +2295,98 @@ class FormController extends ChangeNotifier {
   int _revision = 0;
   int _replacements = 0;
   Future<SubmissionResult>? _pending;
+  bool _inSubmitPass = false;
+
+  final _dependents = <FormKey, Set<FormKey>>{};
+  final _sources = <FormKey, Set<FormKey>>{};
+  final _dynamicRules = <FormKey>{};
+  final _deferred = <FormKey>{};
+  // Avoid one ChangeNotifier subscription per field (linear removal per
+  // subscriber). Dispatch only the entries whose validation changed.
+  final _dirtyEntries = <FormEntryState>{};
+  bool _scheduled = false;
+
+  void _publish(FormKey key, _ValidatorResultStash result) {
+    _validity[key] = result;
+    final owner = _owners[key];
+    if (owner is FormEntryState) _dirtyEntries.add(owner);
+  }
+
+  void _unindex(FormKey key) {
+    _dynamicRules.remove(key);
+    final keys = _sources.remove(key);
+    if (keys == null) return;
+    for (final source in keys) {
+      final targets = _dependents[source]!..remove(key);
+      if (targets.isEmpty) _dependents.remove(source);
+    }
+  }
+
+  void _index(FormKey key, Validator? validator) {
+    _unindex(key);
+    if (validator == null) return;
+    final keys = <FormKey>{};
+    if (!key._collectDependencies(validator, keys)) {
+      _dynamicRules.add(key);
+      return;
+    }
+    if (keys.isEmpty) return;
+    _sources[key] = keys;
+    for (final source in keys) {
+      (_dependents[source] ??= {}).add(key);
+    }
+  }
+
+  Iterable<FormKey> _targets(FormKey source) {
+    final fixed = _dependents[source] ?? const <FormKey>{};
+    if (_dynamicRules.isEmpty) return fixed;
+    return fixed.followedBy(
+      _dynamicRules.where(
+        (key) =>
+            key != source &&
+            _attachedInputs[key]!.validator!.shouldRevalidate(source),
+      ),
+    );
+  }
+
+  // During dispose sibling elements may be inactive. Coalesce work and
+  // validate surviving fields with their own live context after the frame.
+  void _scheduleNotification() {
+    if (_scheduled || _disposed) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (_disposed) return;
+      if (_deferred.isNotEmpty) {
+        final targets = _deferred.toList();
+        _deferred.clear();
+        for (final target in targets) {
+          final owner = _owners[target];
+          if (owner is FormEntryState &&
+              owner.mounted &&
+              !_validity.containsKey(target)) {
+            _validateField(
+              owner.context,
+              target,
+              _attachedInputs[target]!,
+              FormValidationMode.changed,
+            );
+          }
+        }
+      }
+      if (_dirtyEntries.isNotEmpty) {
+        final entries = _dirtyEntries.toList();
+        _dirtyEntries.clear();
+        for (final entry in entries) {
+          if (entry.mounted && identical(entry._controller, this)) {
+            entry._onControllerChanged();
+          }
+        }
+      }
+      if (!_disposed) notifyListeners();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
 
   void _changed() {
     _revision++;
@@ -2296,6 +2429,11 @@ class FormController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _changed();
+    _dirtyEntries.clear();
+    _dependents.clear();
+    _sources.clear();
+    _dynamicRules.clear();
+    _deferred.clear();
     _owners.clear();
     _attachedInputs.clear();
     _validity.clear();
@@ -2397,6 +2535,9 @@ class FormController extends ChangeNotifier {
   /// - [context] (`BuildContext`, required): The build context.
   /// - [state] (`FormValidationMode`, required): Validation mode to use.
   void revalidate(BuildContext context, FormValidationMode state) {
+    // Superseding a pending submit invalidates its entire validation snapshot.
+    // A discarded asynchronous result is not a successful validation.
+    if (_pending != null && !_inSubmitPass) _changed();
     bool changed = false;
     for (var entry in _attachedInputs.entries) {
       final field = entry.value;
@@ -2405,14 +2546,7 @@ class FormController extends ChangeNotifier {
         changed = true;
       }
     }
-    if (changed) {
-      WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        if (_disposed) {
-          return;
-        }
-        notifyListeners();
-      });
-    }
+    if (changed) _scheduleNotification();
   }
 
   /// Attaches a form field to this controller.
@@ -2448,19 +2582,18 @@ class FormController extends ChangeNotifier {
         ? FormValidationMode.initial
         : FormValidationMode.changed;
     _changed();
+    if (!identical(oldState?.validator, validator) || forceRevalidate) {
+      _index(key, validator);
+    }
     _attachedInputs[key] = state;
     _validateField(context, key, state, lifecycle);
-    for (final entry in _attachedInputs.entries) {
-      if (entry.key != key &&
-          (entry.value.validator?.shouldRevalidate(key) ?? false)) {
-        final dependent = _owners[entry.key];
-        if (dependent is FormEntryState) dependent._pendingField = null;
-        _validateField(context, entry.key, entry.value, lifecycle);
-      }
+    for (final target in _targets(key)) {
+      if (target == key) continue;
+      final dependent = _owners[target];
+      if (dependent is FormEntryState) dependent._pendingField = null;
+      _validateField(context, target, _attachedInputs[target]!, lifecycle);
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_disposed) notifyListeners();
-    });
+    _scheduleNotification();
     return _validity[key]?.result;
   }
 
@@ -2480,7 +2613,7 @@ class FormController extends ChangeNotifier {
       return false;
     }
     if (raw is! Future<ValidationResult?> && raw is! ReplaceResult) {
-      _validity[key] = _ValidatorResultStash(raw?.attach(key), mode);
+      _publish(key, _ValidatorResultStash(raw?.attach(key), mode));
       return true;
     }
     _resolveValidation(context, key, field, mode, raw, sources);
@@ -2563,15 +2696,12 @@ class FormController extends ChangeNotifier {
     final result = resolve(raw);
     final stash = _ValidatorResultStash(result, mode);
     pending = stash;
-    _validity[key] = stash;
+    _publish(key, stash);
     if (result is Future<ValidationResult?>) {
       result.then((value) {
         if (!identical(_validity[key], stash)) return;
-        _validity[key] = _ValidatorResultStash(value, mode);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!_disposed) notifyListeners();
-        });
-        WidgetsBinding.instance.ensureVisualUpdate();
+        _publish(key, _ValidatorResultStash(value, mode));
+        _scheduleNotification();
       });
     }
   }
@@ -2584,23 +2714,20 @@ class FormController extends ChangeNotifier {
           !identical(_attachedInputs[key], source)) {
         return;
       }
-      for (final item in _attachedInputs.entries) {
-        final owner = _owners[item.key];
-        if (item.key != key &&
-            owner is FormEntryState &&
-            owner.mounted &&
-            (item.value.validator?.shouldRevalidate(key) ?? false)) {
+      for (final target in _targets(key)) {
+        final owner = _owners[target];
+        if (target != key && owner is FormEntryState && owner.mounted) {
           owner._pendingField = null;
           _validateField(
             owner.context,
-            item.key,
-            item.value,
+            target,
+            _attachedInputs[target]!,
             FormValidationMode.changed,
             sources,
           );
         }
       }
-      notifyListeners();
+      _scheduleNotification();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -2609,31 +2736,18 @@ class FormController extends ChangeNotifier {
     final key = handle.formKey;
     // A replacement can attach in the same frame before its predecessor unmounts.
     if (!identical(_owners[key], handle)) return;
+    if (handle is FormEntryState) _dirtyEntries.add(handle);
     _owners.remove(key);
     _attachedInputs.remove(key);
     _validity.remove(key);
     _changed();
-    // During dispose sibling elements can be inactive. Invalidate old futures
-    // now, then validate only surviving fields with their own live context.
-    final affected = <FormKey>[];
-    for (final entry in _attachedInputs.entries) {
-      if (entry.value.validator?.shouldRevalidate(key) ?? false) {
-        _validity.remove(entry.key);
-        affected.add(entry.key);
-      }
+    _unindex(key);
+    _deferred.remove(key);
+    for (final target in _targets(key)) {
+      _validity.remove(target);
+      _deferred.add(target);
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_disposed) return;
-      for (final target in affected) {
-        final owner = _owners[target];
-        if (owner is FormEntryState && owner.mounted &&
-            !_validity.containsKey(target)) {
-          _validateField(owner.context, target, _attachedInputs[target]!,
-              FormValidationMode.changed);
-        }
-      }
-      notifyListeners();
-    });
+    _scheduleNotification();
   }
 }
 
@@ -2851,7 +2965,14 @@ extension FormExtension on BuildContext {
     final original = controller.values;
     FutureOr<SubmissionResult> validate(int pass) {
       final version = controller._replacements;
-      controller.revalidate(this, FormValidationMode.submitted);
+      // Keep the public override point for custom controllers, including
+      // follow-up passes after an asynchronous normalization.
+      controller._inSubmitPass = true;
+      try {
+        controller.revalidate(this, FormValidationMode.submitted);
+      } finally {
+        controller._inSubmitPass = false;
+      }
       final errors = <FormKey, ValidationResult>{};
       final checks = <Future<void>>[];
       for (final entry in controller._validity.entries) {

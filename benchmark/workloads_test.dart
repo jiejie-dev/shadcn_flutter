@@ -59,8 +59,10 @@ void main() {
       }
 
       for (int iteration = 0; iteration < warmup + count; iteration++) {
-        for (final size in [100, 500]) {
+        for (final size in [100, 500, 1000, 5000]) {
           final c = FormController();
+          int notifications = 0;
+          c.addListener(() => notifications++);
           const source = FormKey<String>('source');
           int calls = 0;
           final validator = ValidatorBuilder<String>((_) {
@@ -87,6 +89,7 @@ void main() {
             await t.pumpWidget(page);
           });
           expect(c.values.length, size);
+          expect(notifications, 1);
           final field = t.state<_FieldState>(find.byType(_Field).first);
           calls = 0;
           await measure('dependents_$size', () async {
@@ -94,7 +97,9 @@ void main() {
             await t.pump();
           });
           expect(calls, size - 1);
+          expect(notifications, 2);
           await measure('dispose_$size', clear);
+          expect(notifications, 3);
           expect(c.values, isEmpty);
           expect(c.validities, isEmpty);
           c.dispose();
@@ -282,6 +287,8 @@ void main() {
           lessThan(15 * medians['${phase}_100']!),
           reason: phase,
         );
+        // The root performance runner checks 5000/1000 growth over
+        // consecutive runs alongside the per-workload time budgets.
       }
       if (const bool.fromEnvironment('SHADCN_SAME_MACHINE')) {
         for (final ratio in ratios.entries) {

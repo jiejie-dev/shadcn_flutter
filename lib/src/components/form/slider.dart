@@ -1,7 +1,9 @@
 import 'dart:math';
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart' as gestures;
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' as widgets;
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../../../shadcn_flutter.dart';
@@ -146,7 +148,8 @@ class ControlledSlider extends StatelessWidget
   /// interaction. Receives the final [SliderValue] at the end of the interaction.
   final ValueChanged<SliderValue>? onChangeEnd;
 
-  /// Called with the pre-drag value when an active drag is cancelled.
+  /// Receives the rollback value on cancellation. External updates during
+  /// the gesture take precedence over the value at drag start.
   /// No end callback is emitted. Keep durable writes in [onChangeEnd].
   final ValueChanged<SliderValue>? onChangeCancel;
 
@@ -248,20 +251,29 @@ class ControlledSlider extends StatelessWidget
   Widget build(BuildContext context) {
     return ControlledComponentAdapter(
       controller: controller,
-      enabled: enabled,
+      // Disable interaction on Slider itself. The adapter must still be
+      // able to restore its internal value when disabled mid-drag.
       initialValue: initialValue,
       onChanged: onChanged,
       builder: (context, data) {
+        var preview = data.value;
         return Slider(
+          key: ObjectKey(controller),
           value: data.value,
-          onChanged: data.onChanged,
+          onChanged: (value) {
+            preview = value;
+            data.onChanged(value);
+          },
           onChangeStart: onChangeStart,
           onChangeEnd: onChangeEnd,
           onChangeCancel: (origin) {
-            if (restoreOnCancel) {
-              data.onChanged(origin);
+            // An external write may precede the next rebuild.
+            final current = controller?.value ?? preview;
+            final rollback = current == preview ? origin : current;
+            if (restoreOnCancel && current != rollback) {
+              data.onChanged(rollback);
             }
-            onChangeCancel?.call(origin);
+            onChangeCancel?.call(rollback);
           },
           min: min,
           max: max,
@@ -269,7 +281,7 @@ class ControlledSlider extends StatelessWidget
           hintValue: hintValue,
           increaseStep: increaseStep,
           decreaseStep: decreaseStep,
-          enabled: data.enabled,
+          enabled: enabled,
         );
       },
     );
@@ -589,7 +601,8 @@ class Slider extends StatefulWidget implements Styleable<SliderTheme> {
   /// Called once when interaction ends. Receives the final [SliderValue].
   final ValueChanged<SliderValue>? onChangeEnd;
 
-  /// Called with the pre-drag value when an active drag is cancelled.
+  /// Receives the rollback value on cancellation. External updates during
+  /// the gesture take precedence over the value at drag start.
   /// No end callback is emitted. Keep durable writes in [onChangeEnd].
   final ValueChanged<SliderValue>? onChangeCancel;
 
@@ -677,11 +690,33 @@ class Slider extends StatefulWidget implements Styleable<SliderTheme> {
   State<Slider> createState() => _SliderState();
 }
 
+// Filter before arena registration: the default drag recognizer can switch
+// to a later pointer even if the first pointer still owns the thumb.
+class _SliderDrag extends gestures.HorizontalDragGestureRecognizer {
+  final bool Function() available;
+  _SliderDrag(this.available);
+
+  @override
+  bool isPointerAllowed(gestures.PointerEvent event) =>
+      available() && super.isPointerAllowed(event);
+}
+
+class _SliderTap extends gestures.TapGestureRecognizer {
+  final bool Function() available;
+  _SliderTap(this.available);
+
+  @override
+  bool isPointerAllowed(gestures.PointerDownEvent event) =>
+      available() && super.isPointerAllowed(event);
+}
+
 class _SliderState extends State<Slider>
     with FormValueSupplier<SliderValue, Slider> {
   late SliderValue
   _currentValue; // used for the thumb position (not the trackbar)
   SliderValue? _dragOrigin;
+  SliderValue? _preview;
+  int? _pointer;
   // trackbar position uses the widget.value
   bool _dragging = false;
   bool _moveStart = false;
@@ -774,24 +809,48 @@ class _SliderState extends State<Slider>
   @override
   void didUpdateWidget(covariant Slider oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.min != oldWidget.min ||
+    final domainChanged =
+        widget.min != oldWidget.min ||
         widget.max != oldWidget.max ||
         widget.value.isRanged != oldWidget.value.isRanged ||
-        widget.divisions != oldWidget.divisions ||
-        !enabled) {
-      _dragging = false;
-      _dragOrigin = null;
+        widget.divisions != oldWidget.divisions;
+    if (_dragging &&
+        widget.value != oldWidget.value &&
+        widget.value != _preview) {
+      // The caller replaced the model. Subsequent movement starts there.
+      _dragOrigin = widget.value;
+      _currentValue = _normalized;
+      _preview = null;
+    }
+    if (_dragging && (domainChanged || !enabled)) {
+      if (domainChanged) {
+        final origin = _dragOrigin!;
+        double bounded(double v) => v.clamp(widget.min, widget.max).toDouble();
+        _dragOrigin = origin.isRanged
+            ? SliderValue.ranged(bounded(origin.start), bounded(origin.end))
+            : SliderValue.single(bounded(origin.value));
+      }
+      _cancelDrag(defer: true);
     }
     if (!_dragging) _currentValue = _normalized;
     formValue = _external(_normalized);
   }
 
-  void _cancelDrag() {
+  void _cancelDrag({bool defer = false}) {
     if (!_dragging) return;
     final origin = _dragOrigin!;
     _dragging = false;
     _dragOrigin = null;
-    widget.onChangeCancel?.call(origin);
+    _preview = null;
+    if (defer) {
+      final snapshot = widget;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _dragging || widget.value != snapshot.value) return;
+        widget.onChangeCancel?.call(origin);
+      });
+    } else {
+      widget.onChangeCancel?.call(origin);
+    }
     _scheduleExternalSync();
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -827,59 +886,79 @@ class _SliderState extends State<Slider>
           builder: (context, constraints) {
             // A platform cancel can reach the drag recognizer as a normal
             // drag end after it has won the gesture arena. Do not commit it.
+            bool available() => _pointer == null;
             return Listener(
-              onPointerCancel: (_) => _cancelDrag(),
-              child: GestureDetector(
+              onPointerDown: (event) => _pointer ??= event.pointer,
+              onPointerUp: (event) {
+                if (_pointer == event.pointer) _pointer = null;
+              },
+              onPointerCancel: (event) {
+                if (_pointer != event.pointer) return;
+                _pointer = null;
+                _cancelDrag();
+              },
+              child: widgets.RawGestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTapUp: !enabled
-                    ? null
-                    : (details) {
-                        final position =
-                            details.localPosition.dx / constraints.maxWidth;
-                        _select(_move(position, _nearestStart(position)));
-                      },
-                onHorizontalDragStart: !enabled
-                    ? null
-                    : (details) {
-                        _dragging = true;
-                        _moveStart = _nearestStart(
-                          details.localPosition.dx / constraints.maxWidth,
-                        );
-                        _dragOrigin = widget.value;
-                        widget.onChangeStart?.call(_external(_currentValue));
-                      },
-                onHorizontalDragUpdate: !enabled
-                    ? null
-                    : (details) {
-                        if (!_dragging) return;
-                        final position = _moveStart
-                            ? _currentValue.start
-                            : _currentValue.end;
-                        final delta =
-                            details.primaryDelta! / constraints.maxWidth;
-                        if (_currentValue.isRanged &&
-                            _currentValue.start == _currentValue.end &&
-                            _dragOrigin?.start == _dragOrigin?.end) {
-                          _moveStart = delta < 0;
-                        }
-                        final next = _move(position + delta, _moveStart);
-                        final value = _external(next);
-                        if (value != _external(_currentValue)) {
-                          widget.onChanged?.call(value);
-                        }
-                        setState(() => _currentValue = next);
-                      },
-                onHorizontalDragCancel: enabled ? _cancelDrag : null,
-                onHorizontalDragEnd: !enabled
-                    ? null
-                    : (details) {
-                        if (!_dragging) return;
-                        _dragging = false;
-                        final value = _external(_currentValue);
-                        widget.onChangeEnd?.call(value);
-                        _dragOrigin = null;
-                        _scheduleExternalSync();
-                      },
+                gestures: {
+                  if (enabled)
+                    _SliderTap:
+                        widgets.GestureRecognizerFactoryWithHandlers<
+                          _SliderTap
+                        >(() => _SliderTap(available), (tap) {
+                          tap.onTapUp = (details) {
+                            final position =
+                                details.localPosition.dx / constraints.maxWidth;
+                            _select(_move(position, _nearestStart(position)));
+                          };
+                        }),
+                  if (enabled)
+                    _SliderDrag:
+                        widgets.GestureRecognizerFactoryWithHandlers<
+                          _SliderDrag
+                        >(() => _SliderDrag(available), (drag) {
+                          drag.onStart = (details) {
+                            _dragging = true;
+                            _moveStart = _nearestStart(
+                              details.localPosition.dx / constraints.maxWidth,
+                            );
+                            _dragOrigin = widget.value;
+                            _preview = null;
+                            widget.onChangeStart?.call(
+                              _external(_currentValue),
+                            );
+                          };
+                          drag.onUpdate = (details) {
+                            if (!_dragging) return;
+                            final position = _moveStart
+                                ? _currentValue.start
+                                : _currentValue.end;
+                            final delta =
+                                details.primaryDelta! / constraints.maxWidth;
+                            if (_currentValue.isRanged &&
+                                _currentValue.start == _currentValue.end &&
+                                _dragOrigin?.start == _dragOrigin?.end) {
+                              _moveStart = delta < 0;
+                            }
+                            final next = _move(position + delta, _moveStart);
+                            final value = _external(next);
+                            if (value != _external(_currentValue)) {
+                              _preview = value;
+                              widget.onChanged?.call(value);
+                            }
+                            setState(() => _currentValue = next);
+                          };
+                          drag.onCancel = _cancelDrag;
+                          drag.onEnd = (details) {
+                            if (!_dragging) return;
+                            _dragging = false;
+                            final value = _external(_currentValue);
+                            widget.onChangeEnd?.call(value);
+                            _dragOrigin = null;
+                            _preview = null;
+                            _scheduleExternalSync();
+                          };
+                        }),
+                },
                 child: MouseRegion(
                   cursor: !enabled
                       ? SystemMouseCursors.forbidden
