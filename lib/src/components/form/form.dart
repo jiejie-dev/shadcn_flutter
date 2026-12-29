@@ -2275,6 +2275,15 @@ class _CoveredReplacement<T> extends ReplaceResult<T> {
   ) : super.attached(key: key, state: mode);
 }
 
+// A borrowed error must not invalidate its borrower when the submitting
+// validator is already checking a newer value for the original field.
+class _CoveredInvalid extends InvalidResult {
+  final _ValidatorResultStash source;
+
+  _CoveredInvalid(InvalidResult error, FormKey key, this.source)
+      : super.attached(error.message, key: key, state: error.state);
+}
+
 class _ValidatorResultStash {
   final FutureOr<ValidationResult?> result;
   final FormValidationMode state;
@@ -2691,7 +2700,8 @@ class FormController extends ChangeNotifier {
     if (previous != null && previous.result == null && raw == null) {
       return false;
     }
-    if (raw is! Future<ValidationResult?> && raw is! ReplaceResult) {
+    if (raw is! Future<ValidationResult?> &&
+        raw is! ReplaceResult && raw is! _CoveredInvalid) {
       _publishValidation(key, _ValidatorResultStash(raw?.attach(key), mode));
       return true;
     }
@@ -2842,6 +2852,8 @@ class FormController extends ChangeNotifier {
             if (!canReplace(value.value)) return invalid();
             return key._covered(value.value, mode, pending!);
           }
+        } else if (value is InvalidResult) {
+          return _CoveredInvalid(value, key, pending!);
         } else if (value != null) {
           return value.attach(key);
         }
@@ -2879,6 +2891,15 @@ class FormController extends ChangeNotifier {
         ).onError<Exception>((_, _) => invalid()).then((value) {
           return publishWhenCurrent(value, result, replay);
         });
+      }
+      if (result is _CoveredInvalid) {
+        // Only the source validator can explicitly reuse its covered check.
+        // Other fields must still finish their own replacement chains.
+        if (result.key != key ||
+            !identical(_submittedChecks[key]?.previous, result.source)) {
+          return resolve(null);
+        }
+        return result.attach(key);
       }
       if (result is _CoveredReplacement) {
         final source = result.key;

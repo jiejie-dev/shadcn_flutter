@@ -103,6 +103,8 @@ class PopoverOverlayHandler extends OverlayHandler {
     }
 
     overlayEntry = OverlayEntry(
+      // An opaque route may cover this entry without dismissing it.
+      maintainState: true,
       builder: (innerContext) {
         return RepaintBoundary(
           child: AnimatedBuilder(
@@ -168,6 +170,10 @@ class PopoverOverlayHandler extends OverlayHandler {
       overlay.insert(barrierEntry);
     }
     overlay.insert(overlayEntry);
+    // The host may disappear before the entry is mounted even once.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!overlay.mounted) popoverEntry.remove();
+    });
     return popoverEntry;
   }
 }
@@ -721,12 +727,25 @@ class OverlayPopoverEntry<T> implements OverlayCompleter<T> {
   void initialize(OverlayEntry overlayEntry, [OverlayEntry? barrierEntry]) {
     _overlayEntry = overlayEntry;
     _barrierEntry = barrierEntry;
+    if (overlayEntry.maintainState) overlayEntry.addListener(_onMountChanged);
+  }
+
+  void _onMountChanged() {
+    if (_removed || _overlayEntry.mounted) return;
+    // Finish outside the entry's notification stack. Disposing its notifier
+    // directly inside the listener would race Flutter's unmount cleanup.
+    scheduleMicrotask(() {
+      if (!_removed && !_overlayEntry.mounted) remove();
+    });
   }
 
   @override
   void remove() {
     if (_removed) return;
     _removed = true;
+    if (_overlayEntry.maintainState) {
+      _overlayEntry.removeListener(_onMountChanged);
+    }
     // The overlay may never have built, or a result may already have been
     // returned while it animates out. Finish both futures exactly once.
     if (!completer.isCompleted) completer.complete();
@@ -1009,6 +1028,22 @@ class Popover {
 class PopoverController extends ChangeNotifier {
   bool _disposed = false;
   final List<Popover> _openPopovers = [];
+  final _closing = <Popover>{};
+
+  void _trackExit(Popover popover) {
+    _openPopovers.remove(popover);
+    if (popover.entry.isAnimationCompleted || !_closing.add(popover)) return;
+    popover.entry.animationFuture.whenComplete(() {
+      if (_closing.remove(popover) && !_disposed) notifyListeners();
+    });
+  }
+
+  void _removeExitingOverlays() {
+    for (final popover in _closing) {
+      // Routes and drawers own their own dismissal lifecycle.
+      if (popover.entry is OverlayPopoverEntry) popover.remove();
+    }
+  }
 
   /// Whether there are any open popovers that haven't completed.
   ///
@@ -1021,8 +1056,8 @@ class PopoverController extends ChangeNotifier {
   ///
   /// Returns true if any popover is mounted and its animation hasn't completed.
   bool get hasMountedPopover =>
-      _openPopovers.isNotEmpty &&
-      _openPopovers.any((element) => !element.entry.isAnimationCompleted);
+      _openPopovers.any((element) => !element.entry.isAnimationCompleted) ||
+      _closing.any((element) => !element.entry.isAnimationCompleted);
 
   /// Gets an unmodifiable view of currently open popovers.
   ///
@@ -1123,7 +1158,7 @@ class PopoverController extends ChangeNotifier {
     _openPopovers.add(popover);
     notifyListeners();
     await res.future;
-    _openPopovers.remove(popover);
+    _trackExit(popover);
     if (!_disposed) {
       notifyListeners();
     }
@@ -1138,10 +1173,11 @@ class PopoverController extends ChangeNotifier {
   /// Parameters:
   /// - [immediate] (bool): Skip animation if true, defaults to false
   void close([bool immediate = false]) {
-    for (Popover key in _openPopovers) {
-      key.close(immediate);
+    if (immediate) _removeExitingOverlays();
+    for (final popover in _openPopovers.toList()) {
+      popover.close(immediate);
+      _trackExit(popover);
     }
-    _openPopovers.clear();
     notifyListeners();
   }
 
@@ -1149,10 +1185,10 @@ class PopoverController extends ChangeNotifier {
   ///
   /// Defers closing to avoid issues when called during widget builds.
   void closeLater() {
-    for (Popover key in _openPopovers) {
-      key.closeLater();
+    for (final popover in _openPopovers.toList()) {
+      popover.closeLater();
+      _trackExit(popover);
     }
-    _openPopovers.clear();
     notifyListeners();
   }
 
@@ -1234,6 +1270,7 @@ class PopoverController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _removeExitingOverlays();
     disposePopovers();
     super.dispose();
   }

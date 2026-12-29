@@ -736,19 +736,40 @@ class _SliderState extends State<Slider>
     _correctionModel = null;
   }
 
+  void _watchModel() {
+    final model = !_dragging && Data.maybeFind<FormFieldHandle>(context) != null
+        ? widget._controller
+        : null;
+    if (identical(_correctionModel, model)) return;
+    _clearCorrection();
+    _correctionModel = model;
+    model?.addListener(_modelWrite);
+  }
+
+  // A deliberate edit can equal the supplier's pre-correction cache while
+  // the entry has already published a different value. Only explicit writes
+  // may invalidate the pending correction, never a passive widget rebuild.
+  void _publishEdit(SliderValue value) {
+    if (value == formValue && _corrected != null) {
+      Data.maybeFind<FormFieldHandle>(context)?.reportNewFormValue(value);
+    } else {
+      formValue = value;
+    }
+  }
+
   // Report every intervening write, even A -> B -> A. The form entry then
   // drops its pending post-frame replacement before it can change the model.
   void _modelWrite() {
     final model = _correctionModel;
     if (model == null || !mounted) return;
     _terminalValue = null;
-    formValue = _external(_normalize(model.value));
+    _publishEdit(_external(_normalize(model.value)));
   }
 
   // Submission may have finished in a microtask or inside a callback, while
   // the supplier is still waiting for the frame. Read at the point of use.
   SliderValue? get _corrected {
-    if (!widget._managed || _terminalValue == null) return null;
+    if (!widget._managed) return null;
     final key = Data.maybeFind<FormFieldHandle>(context)?.formKey;
     if (key == null) return null;
     final published = Data.maybeFind<FormController>(context)?.getValue(key);
@@ -805,6 +826,7 @@ class _SliderState extends State<Slider>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _watchModel();
     _numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
     )..maximumFractionDigits = 12;
@@ -911,8 +933,8 @@ class _SliderState extends State<Slider>
     super.didUpdateWidget(oldWidget);
     if (widget.value != _terminalValue) {
       _terminalValue = null;
-      _clearCorrection();
     }
+    _watchModel();
     final domainChanged =
         widget.min != oldWidget.min ||
         widget.max != oldWidget.max ||
@@ -944,6 +966,7 @@ class _SliderState extends State<Slider>
     if (!_dragging) return;
     final origin = _dragOrigin!;
     _releaseDrag();
+    _watchModel();
     if (defer) {
       final epoch = _gesture;
       final snapshot = widget;
@@ -986,11 +1009,8 @@ class _SliderState extends State<Slider>
     }
     // An end handler may synchronously call submitForm before the next build.
     final effective = _external(_normalize(committed));
-    formValue = effective;
-    if (Data.maybeFind<FormFieldHandle>(context) != null) {
-      _correctionModel = widget._controller;
-      _correctionModel?.addListener(_modelWrite);
-    }
+    _publishEdit(effective);
+    _watchModel();
     widget.onChangeEnd?.call(_corrected ?? committed);
   }
 
@@ -1004,6 +1024,7 @@ class _SliderState extends State<Slider>
     _releaseDrag();
     widget.onChanged?.call(value);
     if (!alreadyFinished) _finish(value);
+    _watchModel();
   }
 
   @override

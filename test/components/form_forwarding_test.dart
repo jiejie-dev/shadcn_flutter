@@ -5,7 +5,16 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 void main() {
   const a = FormKey<String>('a'), b = FormKey<String>('b');
   const sub = FormValidationMode.submitted;
-  for (final source in ['borrow', 'oldFirst', 'newFirst', 'sync', 'reject']) {
+  for (final source in [
+    'borrow',
+    'oldFirst',
+    'newFirst',
+    'oldInvalid',
+    'newBeforeInvalid',
+    'oldException',
+    'sync',
+    'reject',
+  ]) {
     for (final normalize in [false, true]) {
       testWidgets('forwarding $source with borrower normalization $normalize', (
         t,
@@ -67,18 +76,26 @@ void main() {
         Future.value(
           t.element(find.text('submit')).submitForm(),
         ).then((v) => result = v);
-        if (source == 'newFirst') {
+        if (source == 'newFirst' || source == 'newBeforeInvalid') {
           newer.complete(replacement);
           await t.idle();
         }
-        first.complete(
-          const ReplaceResult<String>(
-            'fixed',
-            state: FormValidationMode.initial,
-          ),
-        );
+        if (source == 'oldException') {
+          first.completeError(Exception('obsolete'));
+        } else if (source.endsWith('Invalid')) {
+          first.complete(
+            const InvalidResult('obsolete', state: FormValidationMode.initial),
+          );
+        } else {
+          first.complete(
+            const ReplaceResult<String>(
+              'fixed',
+              state: FormValidationMode.initial,
+            ),
+          );
+        }
         await t.idle();
-        if (source == 'oldFirst') newer.complete(replacement);
+        if (source.startsWith('old')) newer.complete(replacement);
         if (source == 'reject') {
           newer.complete(const InvalidResult('bad', state: sub));
         }

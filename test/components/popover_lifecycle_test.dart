@@ -19,6 +19,13 @@ void main() {
       'result',
       'firstFrame',
       'zero',
+      'beforeMountHost',
+      'host',
+      'laterHost',
+      'closeHost',
+      'escalate',
+      'closeDispose',
+      'resultHost',
     ]) {
       testWidgets('${handler.runtimeType} closes exactly once $mode', (
         t,
@@ -50,6 +57,8 @@ void main() {
           animations++;
         });
         switch (mode) {
+          case 'beforeMountHost':
+            await t.pumpWidget(const SizedBox.shrink());
           case 'replace':
             show();
             await t.pumpAndSettle();
@@ -73,6 +82,34 @@ void main() {
             }
             await t.pumpAndSettle();
             switch (mode) {
+              case 'host':
+                await t.pumpWidget(const SizedBox.shrink());
+              case 'laterHost':
+                c.closeLater();
+                await t.pumpWidget(const SizedBox.shrink());
+              case 'closeHost':
+              case 'resultHost':
+              case 'escalate':
+              case 'closeDispose':
+                if (mode == 'resultHost') {
+                  x.currentState!.closeWithResult('ok');
+                } else {
+                  c.close();
+                }
+                await t.pump();
+                expect(c.hasOpenPopover, isFalse);
+                expect(c.hasMountedPopover, isTrue);
+                expect(find.text('popup'), findsOneWidget);
+                if (mode == 'escalate' || mode == 'closeDispose') {
+                  if (mode == 'escalate') {
+                    c.close(true);
+                  } else {
+                    c.dispose();
+                  }
+                  expect(x.entry.isAnimationCompleted, isTrue);
+                } else {
+                  await t.pumpWidget(const SizedBox.shrink());
+                }
               case 'double':
                 c.close();
                 x.close(true);
@@ -104,10 +141,13 @@ void main() {
         expect(animations, 1);
         expect(
           values,
-          mode == 'replace' ? [null, null] : [mode == 'result' ? 'ok' : null],
+          mode == 'replace'
+              ? [null, null]
+              : [mode.startsWith('result') ? 'ok' : null],
         );
         expect(find.text('popup'), findsNothing);
         expect(c.hasOpenPopover, isFalse);
+        expect(c.hasMountedPopover, isFalse);
         expect(t.takeException(), isNull);
         if (mode != 'dispose' && mode != 'mountedDispose') c.dispose();
       });

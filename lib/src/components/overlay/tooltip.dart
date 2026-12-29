@@ -557,6 +557,8 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
     }
 
     overlayEntry = OverlayEntry(
+      // An opaque route may cover this entry without dismissing it.
+      maintainState: true,
       builder: (innerContext) {
         return RepaintBoundary(
           child: FocusScope(
@@ -620,6 +622,10 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
     );
     popoverEntry.initialize(overlayEntry);
     overlay.insert(overlayEntry);
+    // The host may disappear before the entry is mounted even once.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!overlay.mounted) popoverEntry.remove();
+    });
     return popoverEntry;
   }
 }

@@ -4,6 +4,15 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 void main() {
   for (final mode in [
     'internal',
+    'standalone',
+    'standaloneABA',
+    'standaloneAsync',
+    'standaloneRange',
+    'backRange',
+    'standaloneExternal',
+    'standaloneAfterBuild',
+    'back',
+    'backInternal',
     'async',
     'asyncRange',
     'secondBoundary',
@@ -19,7 +28,7 @@ void main() {
     'decrease',
   ]) {
     testWidgets('step uses correction from submit callback $mode', (t) async {
-      final ranged = mode == 'range' || mode == 'asyncRange';
+      final ranged = mode == 'range' || mode.endsWith('Range');
       final c = SliderController(
         ranged
             ? const SliderValue.ranged(.2, .8)
@@ -46,9 +55,15 @@ void main() {
       }
 
       final fixed = ranged
-          ? const SliderValue.ranged(.5, .9)
+          ? (mode == 'backRange'
+                ? const SliderValue.ranged(.4, .8)
+                : const SliderValue.ranged(.5, .9))
           : SliderValue.single(
-              mode == 'boundary' || mode == 'secondBoundary' ? 1 : .9,
+              mode == 'boundary' || mode == 'secondBoundary'
+                  ? 1
+                  : mode.startsWith('back')
+                  ? .4
+                  : .9,
             );
       await t.pumpWidget(
         ShadcnApp(
@@ -58,12 +73,24 @@ void main() {
             child: FormEntry<SliderValue>(
               key: key,
               validator: ValidatorBuilder<SliderValue>((v) {
-                if (submitting && v?.start == .3) {
+                final from = switch (mode) {
+                  'standalone' ||
+                  'standaloneABA' ||
+                  'standaloneAsync' ||
+                  'standaloneRange' => .2,
+                  'standaloneExternal' || 'standaloneAfterBuild' => .6,
+                  _ => .3,
+                };
+                if (submitting &&
+                    (!mode.startsWith('back') || saved.isEmpty) &&
+                    v?.start == from) {
                   final r = ReplaceResult<SliderValue>(
                     fixed,
                     state: FormValidationMode.submitted,
                   );
-                  return mode.startsWith('async') ? Future.value(r) : r;
+                  return mode.startsWith('async') || mode == 'standaloneAsync'
+                      ? Future.value(r)
+                      : r;
                 }
                 if (mode == 'secondBoundary' &&
                     submitting &&
@@ -79,7 +106,9 @@ void main() {
               child: Center(
                 key: x,
                 child: ControlledSlider(
-                  controller: mode == 'internal' ? null : c,
+                  controller: mode == 'internal' || mode == 'backInternal'
+                      ? null
+                      : c,
                   initialValue: c.value,
                   divisions: 10,
                   onChangeEnd: done,
@@ -94,9 +123,27 @@ void main() {
           .firstWhere((s) => s.properties.slider == true)
           .properties;
       again = p.onIncrease!;
-      again();
+      if (mode.startsWith('standalone')) {
+        if (mode == 'standaloneExternal' || mode == 'standaloneAfterBuild') {
+          c.setValue(.6);
+        }
+        if (mode == 'standaloneAfterBuild') await t.pumpAndSettle();
+        submitting = true;
+        x.currentContext!.submitForm();
+        submitting = false;
+      } else {
+        again();
+      }
       await t.idle();
       expect(saved.first, fixed);
+      if (mode == 'standaloneABA') {
+        c.setValue(.6);
+        c.setValue(.2);
+        await t.pumpAndSettle();
+        expect(form.getValue(key), const SliderValue.single(.2));
+        expect(c.value, form.getValue(key));
+        return;
+      }
       if (mode.endsWith('Only') || mode == 'callbackRoundTrip') {
         if (mode.endsWith('Only')) c.setValue(.6);
         if (mode == 'roundTripOnly') c.setValue(.3);
@@ -117,21 +164,25 @@ void main() {
       }
       if (mode == 'external' || mode == 'roundTrip') c.setValue(.6);
       if (mode == 'roundTrip') c.setValue(.3);
-      if (mode == 'decrease') {
+      if (mode == 'decrease' || mode.startsWith('back')) {
         p.onDecrease!();
       } else if (mode != 'reentrant') {
         p.onIncrease!();
       }
       await t.pumpAndSettle();
       final target = ranged
-          ? const SliderValue.ranged(.6, .9)
+          ? (mode == 'backRange'
+                ? const SliderValue.ranged(.3, .8)
+                : const SliderValue.ranged(.6, .9))
           : SliderValue.single(switch (mode) {
               'external' => .7,
               'roundTrip' => .4,
               'decrease' => .8,
+              'back' || 'backInternal' => .3,
               _ => 1,
             });
-      expect(end, hasLength(2));
+      expect(end, hasLength(mode.startsWith('standalone') ? 1 : 2));
+      expect(end.last, target);
       expect(saved, [fixed, target]);
       expect(form.getValue(key), target);
       expect(t.widget<Slider>(find.byType(Slider)).value, target);
