@@ -1098,7 +1098,8 @@ class _SliderState extends State<Slider>
                             _gesture++;
                             _dragging = true;
                             widget._controller?.addListener(_controllerChanged);
-                            final live = _liveValue;
+                            final correction = _corrected;
+                            final live = correction ?? widget._controller?.value;
                             _dragOrigin = live ?? widget.value;
                             _clearCorrection();
                             _preview = null;
@@ -1113,6 +1114,15 @@ class _SliderState extends State<Slider>
                             widget.onChangeStart?.call(
                               _external(_currentValue),
                             );
+                            // Adopt a submitted correction before the first delta.
+                            // The next build then acknowledges it without ending
+                            // this gesture, even when no tick has been crossed.
+                            if (correction != null &&
+                                _dragging &&
+                                _corrected == correction) {
+                              _preview = correction;
+                              widget.onChanged?.call(correction);
+                            }
                           };
                           drag.onUpdate = (details) {
                             if (!_dragging) return;

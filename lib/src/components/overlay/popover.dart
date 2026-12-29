@@ -397,10 +397,9 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
   @override
   void closeLater() {
     if (mounted) {
+      final close = widget.onClose;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          widget.onClose?.call();
-        }
+        if (mounted) close?.call();
       });
       WidgetsBinding.instance.ensureVisualUpdate();
     }
@@ -933,7 +932,11 @@ class Popover {
   ///
   /// This constructor is typically used internally by the popover system.
   /// Use [PopoverController.show] to create and display popovers.
-  Popover._(this.key, this.entry);
+  Popover._(this.key, this.entry, this._previousWidget);
+
+  // A reused key can still resolve to the previous widget until the next
+  // frame. Flutter may reparent its State, so compare widget identities.
+  final WeakReference<StatefulWidget>? _previousWidget;
 
   bool _keyReleased = false;
   bool get _inactive => _keyReleased || entry.isAnimationCompleted;
@@ -992,8 +995,14 @@ class Popover {
   /// Returns null if the popover has been disposed or is not currently
   /// in the widget tree. Useful for checking popover status and accessing
   /// advanced control methods.
-  OverlayHandlerStateMixin? get currentState =>
-      _inactive ? null : key.currentState;
+  OverlayHandlerStateMixin? get currentState {
+    if (_inactive) return null;
+    final state = key.currentState;
+    if (state == null || identical(state.widget, _previousWidget?.target)) {
+      return null;
+    }
+    return state;
+  }
 }
 
 /// A controller for managing multiple popovers and their lifecycle.
@@ -1151,6 +1160,7 @@ class PopoverController extends ChangeNotifier {
     key ??= GlobalKey<OverlayHandlerStateMixin>(
         debugLabel: 'PopoverAnchor$hashCode');
 
+    final previousWidget = key.currentState?.widget;
     OverlayCompleter<T?> res = showPopover<T>(
       context: context,
       alignment: alignment,
@@ -1178,6 +1188,7 @@ class PopoverController extends ChangeNotifier {
     var popover = Popover._(
       key,
       res,
+      previousWidget == null ? null : WeakReference(previousWidget),
     );
     _openPopovers.add(popover);
     notifyListeners();

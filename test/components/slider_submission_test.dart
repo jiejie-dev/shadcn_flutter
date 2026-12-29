@@ -126,6 +126,66 @@ void main() {
     }
   }
   for (final internal in [false, true]) {
+    for (final action in [
+      'short',
+      'stationary',
+      'frame',
+      'cancel',
+      'external',
+    ]) {
+      if (internal && action == 'external') continue;
+      testWidgets('pending correction and drag $action internal=$internal', (
+        t,
+      ) async {
+        var correcting = false;
+        const fixed = SliderValue.single(.7);
+        await t.pumpWidget(
+          page(
+            internal: internal,
+            validator: ValidatorBuilder<SliderValue>(
+              (v) => correcting && v == initial
+                  ? const ReplaceResult<SliderValue>(
+                      fixed,
+                      state: FormValidationMode.submitted,
+                    )
+                  : null,
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        correcting = true;
+        t.element(slider).submitForm();
+        correcting = false;
+        expect(saved, [fixed]);
+        final drag = await t.startGesture(t.getCenter(slider));
+        await drag.moveBy(const Offset(30, 0));
+        if (action == 'short') await drag.moveBy(const Offset(2, 0));
+        if (action == 'external') model.setValue(.4);
+        if (action == 'frame' || action == 'cancel') {
+          await t.pump();
+          expect(ends, isEmpty);
+          expect(saved, [fixed]);
+          await drag.moveBy(Offset(t.getSize(slider).width / 10, 0));
+        }
+        if (action == 'cancel') {
+          await drag.cancel();
+        } else {
+          await drag.up();
+        }
+        await t.pumpAndSettle();
+        final expected = switch (action) {
+          'frame' => const SliderValue.single(.8),
+          'external' => const SliderValue.single(.4),
+          _ => fixed,
+        };
+        final finished = action != 'cancel' && action != 'external';
+        expect(ends, [if (finished) expected]);
+        expect(saved, [fixed, if (finished) expected]);
+        expect(t.widget<Slider>(slider).value, expected);
+        expect(form.getValue(key), expected);
+        if (!internal) expect(model.value, expected);
+      });
+    }
     testWidgets('drag starts at pending submit correction internal=$internal', (
       t,
     ) async {

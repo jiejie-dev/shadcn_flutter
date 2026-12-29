@@ -81,6 +81,35 @@ void main() {
     DialogOverlayHandler(),
     FullScreenDialogOverlayHandler(),
   ]) {
+    for (final action in ['immediate', 'later', 'result', 'replaceTwice']) {
+      testWidgets('${handler.runtimeType} same frame key reuse $action', (
+        t,
+      ) async {
+        await mount(t);
+        final key = GlobalKey<OverlayHandlerStateMixin>();
+        final first = show(handler, key: key);
+        await t.pumpAndSettle();
+        expect(first.currentState, isNotNull);
+        if (action == 'later') controller.closeLater();
+        final second = show(handler, key: key, text: 'second');
+        if (action == 'immediate') controller.close(true);
+        if (action == 'result') expect(second.currentState, isNull);
+        if (action == 'replaceTwice') show(handler, key: key, text: 'third');
+        await t.pumpAndSettle();
+        final twice = action == 'replaceTwice';
+        expect(results, [null, if (twice || action == 'immediate') null]);
+        if (action != 'immediate') {
+          expect(find.text(twice ? 'third' : 'second'), findsOneWidget);
+          controller.openPopovers.single.currentState!.closeWithResult('saved');
+          await t.pumpAndSettle();
+          expect(results, [null, if (twice) null, 'saved']);
+        }
+        expect(find.text('second'), findsNothing);
+        expect(controller.hasOpenPopover, isFalse);
+        expect(controller.hasMountedPopover, isFalse);
+        expect(t.takeException(), isNull);
+      });
+    }
     for (final closing in [false, true]) {
       testWidgets(
         '${handler.runtimeType} reopens the same key closing=$closing',
@@ -144,6 +173,25 @@ void main() {
     DialogOverlayHandler(),
     FullScreenDialogOverlayHandler(),
   ]) {
+    for (final mounted in [false, true]) {
+      testWidgets(
+        '${handler.runtimeType} resolves when Navigator is removed mounted=$mounted',
+        (t) async {
+          await mount(t);
+          final popup = show(handler);
+          if (mounted) await t.pumpAndSettle();
+          await t.pumpWidget(const SizedBox.shrink());
+          await t.pumpAndSettle();
+          expect(results, [null]);
+          expect(popup.entry.isCompleted, isTrue);
+          expect(popup.entry.isAnimationCompleted, isTrue);
+          expect(controller.hasOpenPopover, isFalse);
+          expect(controller.hasMountedPopover, isFalse);
+          popup.remove();
+          expect(t.takeException(), isNull);
+        },
+      );
+    }
     testWidgets(
       '${handler.runtimeType} closes a covered route with its result',
       (t) async {

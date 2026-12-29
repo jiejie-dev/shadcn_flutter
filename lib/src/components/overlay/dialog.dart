@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 /// Defines the root dialog navigator for an application embedded in another app.
@@ -821,8 +823,9 @@ class _DialogOverlayWrapperState<T> extends State<_DialogOverlayWrapper<T>>
 
   @override
   void closeLater() {
+    final route = widget.route;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) close();
+      if (mounted && identical(widget.route, route)) close();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -1148,7 +1151,7 @@ class DialogOverlayCompleter<T> extends OverlayCompleter<T> {
 
   /// For manually wrapped cancellable routes, use a nullable result type.
   @override
-  Future<T> get future => route.popped.then((value) => value as T);
+  Future<T> get future => _handle.future.then((value) => value as T);
 
   @override
   bool get isAnimationCompleted => _handle.isAnimationCompleted;
@@ -1164,19 +1167,23 @@ class DialogOverlayCompleter<T> extends OverlayCompleter<T> {
 // Keep the narrower public DialogOverlayCompleter<T>.future source-compatible.
 class _DialogHandle<T> extends OverlayCompleter<T> {
   final DialogRoute<T> route;
-  bool _popped = false;
+  final _result = Completer<T?>();
   bool _finished = false;
 
   final _detached = ValueNotifier(false);
 
   _DialogHandle(this.route) {
-    route.popped.then((_) {
-      _popped = true;
-    });
-    route.completed.then((_) {
+    route.popped.then(_complete);
+    route.completed.then((value) {
+      // Removing the Navigator disposes its routes without popping them.
+      _complete(value);
       _finished = true;
       _detached.dispose();
     });
+  }
+
+  void _complete(T? value) {
+    if (!_result.isCompleted) _result.complete(value);
   }
 
   Widget wrap(Key? key, WidgetBuilder builder) {
@@ -1197,13 +1204,13 @@ class _DialogHandle<T> extends OverlayCompleter<T> {
   }
 
   @override
-  Future<T?> get future => route.popped;
+  Future<T?> get future => _result.future;
 
   @override
   Future<void> get animationFuture => route.completed;
 
   @override
-  bool get isCompleted => _popped;
+  bool get isCompleted => _result.isCompleted;
 
   @override
   bool get isAnimationCompleted => _finished;

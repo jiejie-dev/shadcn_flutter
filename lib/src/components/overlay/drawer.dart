@@ -1265,7 +1265,7 @@ class _DrawerOverlayWrapperState extends State<_DrawerOverlayWrapper>
   @override
   Future<void> close([bool immediate = false]) {
     if (immediate) {
-      widget.completer.complete();
+      if (!widget.completer.isCompleted) widget.completer.complete();
       return widget.completer.future;
     }
     return closeDrawer(context);
@@ -1274,13 +1274,16 @@ class _DrawerOverlayWrapperState extends State<_DrawerOverlayWrapper>
   @override
   void closeLater() {
     if (mounted) {
-      WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        if (mounted) {
+      final pending = widget.completer;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (pending.isCompleted) return;
+        if (mounted && identical(widget.completer, pending)) {
           closeDrawer(context);
         } else {
-          widget.completer.complete();
+          pending.complete();
         }
       });
+      WidgetsBinding.instance.ensureVisualUpdate();
     }
   }
 
@@ -1626,6 +1629,16 @@ class DrawerOverlay extends StatefulWidget {
 class DrawerOverlayState extends State<DrawerOverlay> {
   final List<DrawerOverlayEntry> _entries = [];
 
+  @override
+  void dispose() {
+    // Entries may be awaiting their first frame or a cancelled exit animation.
+    for (final entry in _entries) {
+      if (!entry.completer.isCompleted) entry.completer.complete();
+    }
+    _entries.clear();
+    super.dispose();
+  }
+
   /// Key for the backdrop widget to enable transformations.
   final GlobalKey backdropKey = GlobalKey();
 
@@ -1718,7 +1731,7 @@ class DrawerOverlayState extends State<DrawerOverlay> {
             var state = last.key.currentState;
             if (state != null) {
               state.close(result);
-            } else {
+            } else if (!last.completer.isCompleted) {
               last.completer.complete(result);
             }
           }
@@ -1834,6 +1847,7 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
     if (widget.animationController == null) {
       _controller.dispose();
     }
+    _focusScopeNode.dispose();
     super.dispose();
   }
 
@@ -1862,10 +1876,20 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
   ///
   /// Returns a [Future] that completes when the close animation finishes.
   Future<void> close([T? result]) {
-    return _controlledAnimation.forward(0, Curves.easeOutCubic).then((value) {
-      widget.completer.complete(result);
-    });
+    final pending = widget.completer;
+    if (!pending.isCompleted && !_closing) {
+      _closing = true;
+      // A drag or the owner's controller can interrupt the exit ticker.
+      _controlledAnimation
+          .forward(0, Curves.easeOutCubic)
+          .whenCompleteOrCancel(() {
+        if (!pending.isCompleted) pending.complete(result);
+      });
+    }
+    return pending.future.then<void>((_) {});
   }
+
+  bool _closing = false;
 
   @override
   Widget build(BuildContext context) {
@@ -2152,9 +2176,7 @@ class DrawerOverlayCompleter<T> extends OverlayCompleter<T> {
   Future<void> get animationFuture => _entry.completer.future;
 
   @override
-  void dispose() {
-    _entry.completer.complete();
-  }
+  void dispose() => remove();
 
   /// Gets the animation controller for the drawer.
   ///
@@ -2176,7 +2198,7 @@ class DrawerOverlayCompleter<T> extends OverlayCompleter<T> {
 
   @override
   void remove() {
-    _entry.completer.complete();
+    if (!_entry.completer.isCompleted) _entry.completer.complete();
   }
 }
 
