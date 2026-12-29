@@ -146,6 +146,10 @@ class ControlledSlider extends StatelessWidget
   /// interaction. Receives the final [SliderValue] at the end of the interaction.
   final ValueChanged<SliderValue>? onChangeEnd;
 
+  /// Called with the pre-drag value when an active drag is cancelled.
+  /// No end callback is emitted. Keep durable writes in [onChangeEnd].
+  final ValueChanged<SliderValue>? onChangeCancel;
+
   /// The minimum value the slider can represent.
   ///
   /// Defaults to `0`. Must be less than [max].
@@ -179,6 +183,10 @@ class ControlledSlider extends StatelessWidget
   /// When the user presses the decrease key, the slider value will decrease by
   /// this amount. If `null`, a default decrement is used.
   final double? decreaseStep;
+
+  /// Restore the controller and preview on cancellation. Set to false for
+  /// live controls such as playback position that must keep the latest value.
+  final bool restoreOnCancel;
 
   /// Creates a [ControlledSlider].
   ///
@@ -225,6 +233,8 @@ class ControlledSlider extends StatelessWidget
     this.onChanged,
     this.onChangeStart,
     this.onChangeEnd,
+    this.onChangeCancel,
+    this.restoreOnCancel = true,
     this.min = 0,
     this.max = 1,
     this.divisions,
@@ -247,6 +257,12 @@ class ControlledSlider extends StatelessWidget
           onChanged: data.onChanged,
           onChangeStart: onChangeStart,
           onChangeEnd: onChangeEnd,
+          onChangeCancel: (origin) {
+            if (restoreOnCancel) {
+              data.onChanged(origin);
+            }
+            onChangeCancel?.call(origin);
+          },
           min: min,
           max: max,
           divisions: divisions,
@@ -573,6 +589,10 @@ class Slider extends StatefulWidget implements Styleable<SliderTheme> {
   /// Called once when interaction ends. Receives the final [SliderValue].
   final ValueChanged<SliderValue>? onChangeEnd;
 
+  /// Called with the pre-drag value when an active drag is cancelled.
+  /// No end callback is emitted. Keep durable writes in [onChangeEnd].
+  final ValueChanged<SliderValue>? onChangeCancel;
+
   /// The minimum value the slider can represent.
   ///
   /// Defaults to `0`. Must be less than [max].
@@ -643,6 +663,7 @@ class Slider extends StatefulWidget implements Styleable<SliderTheme> {
     this.onChanged,
     this.onChangeStart,
     this.onChangeEnd,
+    this.onChangeCancel,
     this.min = 0,
     this.max = 1,
     this.divisions,
@@ -767,8 +788,10 @@ class _SliderState extends State<Slider>
 
   void _cancelDrag() {
     if (!_dragging) return;
+    final origin = _dragOrigin!;
     _dragging = false;
     _dragOrigin = null;
+    widget.onChangeCancel?.call(origin);
     _scheduleExternalSync();
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -822,8 +845,8 @@ class _SliderState extends State<Slider>
                         _moveStart = _nearestStart(
                           details.localPosition.dx / constraints.maxWidth,
                         );
-                        _dragOrigin = _external(_currentValue);
-                        widget.onChangeStart?.call(_dragOrigin!);
+                        _dragOrigin = widget.value;
+                        widget.onChangeStart?.call(_external(_currentValue));
                       },
                 onHorizontalDragUpdate: !enabled
                     ? null
