@@ -2299,10 +2299,11 @@ class FormController extends ChangeNotifier {
   int _replacements = 0;
   Future<SubmissionResult>? _pending;
   Completer<void>? _cancelSubmission;
-  // Keep only outstanding submitted checks, never unrelated change validators.
+  // Track outstanding checks and normal validations covered by a submit.
   final _submittedChecks = <FormKey, ({
     _ValidatorResultStash pending,
     _ValidatorResultStash? previous,
+    Completer<void>? resume,
   })>{};
   bool _inSubmitPass = false;
 
@@ -2400,22 +2401,21 @@ class FormController extends ChangeNotifier {
   void _changed() {
     _revision++;
     if (_submittedChecks.isNotEmpty) {
-      for (final check in _submittedChecks.entries) {
-        final key = check.key;
-        if (!identical(_validity[key], check.value.pending)) continue;
-        final previous = check.value.previous;
-        _publish(
-          key,
-          previous != null && previous.result is! Future
-              ? previous
-              : const _ValidatorResultStash(null, FormValidationMode.changed),
-        );
+      _submittedChecks.forEach((key, check) {
+        check.resume?.complete();
+        if (!identical(_validity[key], check.pending)) return;
+        final previous = check.previous;
+        _validity[key] = previous != null &&
+                (previous.result is! Future || check.resume != null)
+            ? previous
+            : const _ValidatorResultStash(null, FormValidationMode.changed);
         final owner = _owners[key];
         if (owner is FormEntryState) {
+          _dirtyEntries.add(owner);
           owner._pendingField = null;
           owner._toWaitCounter++;
         }
-      }
+      });
       _submittedChecks.clear();
       _scheduleNotification();
     }
@@ -2665,11 +2665,43 @@ class FormController extends ChangeNotifier {
       return false;
     }
     if (raw is! Future<ValidationResult?> && raw is! ReplaceResult) {
-      _publish(key, _ValidatorResultStash(raw?.attach(key), mode));
+      _publishValidation(key, _ValidatorResultStash(raw?.attach(key), mode));
       return true;
     }
     _resolveValidation(context, key, field, mode, raw, sources, fanOut);
     return true;
+  }
+
+  void _publishValidation(FormKey key, _ValidatorResultStash stash) {
+    if (stash.state == FormValidationMode.submitted) {
+      final active = _submittedChecks[key];
+      final previous = _validity[key];
+      if (active?.resume != null && identical(previous, active!.pending)) {
+        _submittedChecks[key] = (
+          pending: stash,
+          previous: active.previous,
+          resume: active.resume,
+        );
+      } else {
+        final covered = previous?.result is Future &&
+            previous?.state != FormValidationMode.submitted;
+        if (stash.result is Future || (_inSubmitPass && covered)) {
+          _submittedChecks[key] = (
+            pending: stash,
+            previous: previous,
+            resume: covered ? Completer<void>() : null,
+          );
+        }
+      }
+    }
+    _publish(key, stash);
+  }
+
+  void _finishSubmittedChecks() {
+    for (final check in _submittedChecks.values) {
+      check.resume?.complete();
+    }
+    _submittedChecks.clear();
   }
 
   void _resolveValidation(
@@ -2690,7 +2722,37 @@ class FormController extends ChangeNotifier {
     final seen = <Object?>[field.value];
     _ValidatorResultStash? pending;
 
-    FutureOr<ValidationResult?> resolve(FutureOr<ValidationResult?> result) {
+    // If a submit temporarily covers a normal validation, wait for the
+    // submit to finish or be cancelled before consuming its result.
+    late FutureOr<ValidationResult?> Function(FutureOr<ValidationResult?>) resolve;
+    FutureOr<ValidationResult?> publishWhenCurrent(
+      ValidationResult? value,
+      Future<ValidationResult?> result,
+      bool replay,
+    ) {
+      final active = _submittedChecks[key];
+      if (active != null && identical(active.previous, pending) &&
+          active.resume != null && !active.resume!.isCompleted) {
+        return active.resume!.future.then(
+          (_) => publishWhenCurrent(value, result, replay),
+        );
+      }
+      if (identical(entry?._pendingSource, result)) {
+        entry?._pendingSource = null;
+        entry?._pendingField = null;
+      }
+      if (!context.mounted || _disposed ||
+          !identical(_validity[key], pending)) {
+        return null;
+      }
+      if (mode == FormValidationMode.submitted && revision != _revision) {
+        return null;
+      }
+      if (replay && value is ReplaceResult) return invalid();
+      return resolve(value);
+    }
+
+    resolve = (FutureOr<ValidationResult?> result) {
       if (result is Future<ValidationResult?>) {
         // A validator can reuse an outstanding future after its dependency
         // disappeared. Its old replacement must never write to the new field.
@@ -2704,20 +2766,7 @@ class FormController extends ChangeNotifier {
         return Future<ValidationResult?>.value(
           result,
         ).onError<Exception>((_, _) => invalid()).then((value) {
-          if (identical(entry?._pendingSource, result)) {
-            entry?._pendingSource = null;
-            entry?._pendingField = null;
-          }
-          if (!context.mounted ||
-              _disposed ||
-              !identical(_validity[key], pending)) {
-            return null;
-          }
-          if (mode == FormValidationMode.submitted && revision != _revision) {
-            return null;
-          }
-          if (replay && value is ReplaceResult) return invalid();
-          return resolve(value);
+          return publishWhenCurrent(value, result, replay);
         });
       }
       if (result is ReplaceResult && result.value != seen.last) {
@@ -2749,21 +2798,29 @@ class FormController extends ChangeNotifier {
         }
       }
       return null;
-    }
+    };
 
     final result = resolve(raw);
     final stash = _ValidatorResultStash(result, mode);
     pending = stash;
-    if (mode == FormValidationMode.submitted &&
-        result is Future<ValidationResult?>) {
-      _submittedChecks[key] = (pending: stash, previous: _validity[key]);
+    if (seen.length > 1 && result is! Future) {
+      // A replacement invalidates checks for the unnormalized input.
+      _submittedChecks.remove(key)?.resume?.complete();
+      _publish(key, stash);
+    } else {
+      _publishValidation(key, stash);
     }
-    _publish(key, stash);
     if (result is Future<ValidationResult?>) {
       result.then((value) {
         if (!identical(_validity[key], stash)) return;
-        _submittedChecks.remove(key);
-        _publish(key, _ValidatorResultStash(value, mode));
+        final completed = _ValidatorResultStash(value, mode);
+        if (_pending != null && seen.length == 1 &&
+            _submittedChecks[key]?.resume != null) {
+          _publishValidation(key, completed);
+        } else {
+          _submittedChecks.remove(key)?.resume?.complete();
+          _publish(key, completed);
+        }
         _scheduleNotification();
       });
     }
@@ -3076,7 +3133,10 @@ extension FormExtension on BuildContext {
         return SubmissionResult(values, errors);
       }
 
-      if (checks.isEmpty) return finish();
+      if (checks.isEmpty) {
+        if (controller._revision == revision) controller._finishSubmittedChecks();
+        return finish();
+      }
       // Do not keep callers waiting for obsolete network validators. Late
       // completions still have handlers but cannot publish a submission.
       return Future.any<void>([
@@ -3089,6 +3149,7 @@ extension FormExtension on BuildContext {
     if (result is! Future<SubmissionResult>) return result;
     final submission = result.whenComplete(() {
       if (identical(controller._cancelSubmission, cancellation)) {
+        controller._finishSubmittedChecks();
         controller._pending = null;
         controller._cancelSubmission = null;
       }

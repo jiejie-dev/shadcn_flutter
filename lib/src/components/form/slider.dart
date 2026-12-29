@@ -844,20 +844,23 @@ class _SliderState extends State<Slider>
   void _select(SliderValue next) {
     if (!enabled || _dragging) return;
     final controller = widget._controller;
-    final before = controller?.value ?? widget.value;
+    final before = controller?.value ?? _external(_currentValue);
     final value = _external(next);
-    _gesture++;
-    widget.onChangeStart?.call(value);
-    // A synchronous model correction in either callback takes precedence.
-    if ((controller == null || controller.value == before) && value != before) {
-      widget.onChanged?.call(value);
+    final epoch = ++_gesture;
+    var superseded = false;
+    void markWrite() => superseded = true;
+    controller?.addListener(markWrite);
+    try {
+      widget.onChangeStart?.call(value);
+    } finally {
+      controller?.removeListener(markWrite);
     }
+    if (!mounted || _gesture != epoch) return;
+    if (!superseded && value != before) widget.onChanged?.call(value);
+    if (!mounted || _gesture != epoch) return;
     _finish(value);
-    setState(
-      () => _currentValue = controller == null
-          ? next
-          : _normalize(controller.value),
-    );
+    if (!mounted || _gesture != epoch) return;
+    setState(() => _currentValue = _normalize(controller?.value ?? value));
     _scheduleExternalSync();
   }
 
@@ -916,15 +919,24 @@ class _SliderState extends State<Slider>
 
   void _scheduleExternalSync() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _dragging || _currentValue == _normalized) return;
-      setState(() => _currentValue = _normalized);
+      if (!mounted || _dragging) return;
+      final actual = _normalized;
+      if (_currentValue != actual) setState(() => _currentValue = actual);
+      formValue = _external(actual);
     });
   }
 
   void _finish(SliderValue value) {
     final committed = widget._controller?.value ?? value;
     _terminalValue = committed;
-    widget.onChangeEnd?.call(committed);
+    // An end handler may synchronously call submitForm before the next build.
+    final effective = _external(_normalize(committed));
+    formValue = effective;
+    final key = Data.maybeFind<FormFieldHandle>(context)?.formKey;
+    final published = key == null
+        ? null
+        : Data.maybeFind<FormController>(context)?.getValue(key);
+    widget.onChangeEnd?.call(published is SliderValue ? published : committed);
   }
 
   @override
@@ -987,6 +999,10 @@ class _SliderState extends State<Slider>
                         >(() => _SliderTap(available), (tap) {
                           tap.onTapUp = (details) {
                             if (_superseded) return;
+                            final model = widget._controller?.value;
+                            if (model != null) {
+                              _currentValue = _normalize(model);
+                            }
                             final position =
                                 details.localPosition.dx / constraints.maxWidth;
                             _select(_move(position, _nearestStart(position)));
@@ -1237,8 +1253,19 @@ class _SliderState extends State<Slider>
     final increased = describe(up);
     final decreased = describe(down);
     final current = describe(_currentValue);
-    void onIncrease() => _select(up);
-    void onDecrease() => _select(down);
+    void adjust(bool increase) {
+      if (!mounted || !enabled || _dragging) return;
+      final model = widget._controller?.value;
+      if (model != null) _currentValue = _normalize(model);
+      final position = _snap(start ? _currentValue.start : _currentValue.end);
+      final delta = increase
+          ? (widget.increaseStep ?? step)
+          : -(widget.decreaseStep ?? step);
+      _select(_move(position + delta, start));
+    }
+
+    void onIncrease() => adjust(true);
+    void onDecrease() => adjust(false);
     return AnimatedValueBuilder(
       duration: _dragging && widget.divisions == null
           ? Duration.zero

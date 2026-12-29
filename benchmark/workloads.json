@@ -77,6 +77,13 @@
       3612
     ]
   },
+  "slider_steps_100_samples_us": [
+    3819,
+    2369,
+    1947,
+    1870,
+    1598
+  ],
   "median_us": {
     "mount_1000": 29918,
     "dependents_1000": 961,
@@ -97,6 +104,7 @@
     "animation_60hz": 3765,
     "animation_120hz": 7365,
     "cancel_1000": 539,
-    "cancel_5000": 3249
+    "cancel_5000": 3249,
+    "slider_steps_100": 1947
   }
 }

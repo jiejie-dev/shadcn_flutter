@@ -59,6 +59,12 @@ void main() {
           expect(reference[key], values[2], reason: key);
         }
       }
+      final steps = List<int>.from(
+        config['slider_steps_100_samples_us'] as List,
+      )..sort();
+      expect(steps, hasLength(5));
+      expect(steps.first, greaterThan(0));
+      expect(reference['slider_steps_100'], steps[2]);
       final samples = <String, List<int>>{};
       Future<void> measure(String name, Future<void> Function() work) async {
         final timer = Stopwatch()..start();
@@ -145,6 +151,56 @@ void main() {
           expect(c.validities, isEmpty);
           c.dispose();
         }
+
+        // Repeated accessibility actions share one frame. Each callback must
+        // observe its own value in the form, with one batched notification.
+        final slider = SliderController(const SliderValue.single(.5));
+        final form = FormController();
+        const volume = FormKey<SliderValue>('volume');
+        int ends = 0, updates = 0, mismatches = 0;
+        form.addListener(() => updates++);
+        await t.pumpWidget(
+          ShadcnApp(
+            home: Form(
+              controller: form,
+              child: FormEntry<SliderValue>(
+                key: volume,
+                child: Center(
+                  child: ControlledSlider(
+                    controller: slider,
+                    divisions: 100,
+                    onChangeEnd: (value) {
+                      ends++;
+                      if (form.getValue(volume) != value) mismatches++;
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        final thumb = t
+            .widgetList<Semantics>(find.byType(Semantics))
+            .firstWhere((s) => s.properties.slider == true)
+            .properties;
+        updates = 0;
+        await measure('slider_steps_100', () async {
+          for (int i = 0; i < 25; i++) {
+            thumb.onIncrease!();
+            thumb.onIncrease!();
+            thumb.onDecrease!();
+            thumb.onDecrease!();
+          }
+          await t.pump();
+        });
+        expect(ends, 100);
+        expect(mismatches, 0);
+        expect(updates, 1);
+        expect(slider.value, const SliderValue.single(.5));
+        await clear();
+        form.dispose();
+        slider.dispose();
 
         final scroll = ScrollController();
         Widget table(int rows) => ShadcnApp(
