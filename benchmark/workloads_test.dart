@@ -1,4 +1,5 @@
 // CPU cost of widget workloads in flutter_test, not raster or device frame times.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -45,8 +46,11 @@ void main() {
       final warmup = config['warmup'] as int;
       final count = config['samples'] as int;
       final reference = (config['median_us'] as Map).cast<String, int>();
-      final runs = config['large_form_samples_us'] as Map;
-      for (final phase in ['mount', 'dependents', 'dispose']) {
+      final runs = {
+        ...config['large_form_samples_us'] as Map,
+        ...config['cancellation_samples_us'] as Map,
+      };
+      for (final phase in ['mount', 'dependents', 'dispose', 'cancel']) {
         for (final size in [1000, 5000]) {
           final key = '${phase}_$size';
           final values = List<int>.from(runs[key] as List)..sort();
@@ -75,9 +79,10 @@ void main() {
           c.addListener(() => notifications++);
           const source = FormKey<String>('source');
           int calls = 0;
+          Completer<ValidationResult?>? gate;
           final validator = ValidatorBuilder<String>((_) {
             calls++;
-            return null;
+            return gate?.future;
           }, dependencies: const [source]);
           final page = ShadcnApp(
             home: Form(
@@ -108,8 +113,34 @@ void main() {
           });
           expect(calls, size - 1);
           expect(notifications, 2);
+          if (size >= 1000) {
+            final other = t.state<_FieldState>(find.byType(_Field).at(1));
+            final request = Completer<ValidationResult?>();
+            if (!other.mounted) fail('The edited field was unmounted');
+            gate = request;
+            final pending = Future<SubmissionResult>.value(
+              other.context.submitForm(),
+            );
+            gate = null;
+            await t.pump();
+            expect(c.errors, hasLength(size - 1));
+            final beforeCancel = notifications;
+            SubmissionResult? result;
+            pending.then((value) => result = value);
+            await measure('cancel_$size', () async {
+              other.formValue = 'edited';
+              await t.pump();
+            });
+            expect(result?.cancelled, isTrue);
+            expect(c.errors, isEmpty);
+            expect(notifications, beforeCancel + 1);
+            request.complete(null);
+            await t.pumpAndSettle();
+            expect(c.errors, isEmpty);
+          }
+          final beforeDispose = notifications;
           await measure('dispose_$size', clear);
-          expect(notifications, 3);
+          expect(notifications, beforeDispose + 1);
           expect(c.values, isEmpty);
           expect(c.validities, isEmpty);
           c.dispose();

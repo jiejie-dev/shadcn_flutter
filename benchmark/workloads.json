@@ -60,6 +60,23 @@
       16101
     ]
   },
+  "cancellation_workload": "Submit with N-1 unresolved validators, edit one unrelated field and flush notifications",
+  "cancellation_samples_us": {
+    "cancel_1000": [
+      475,
+      539,
+      623,
+      692,
+      443
+    ],
+    "cancel_5000": [
+      3221,
+      3098,
+      4645,
+      3249,
+      3612
+    ]
+  },
   "median_us": {
     "mount_1000": 29918,
     "dependents_1000": 961,
@@ -78,6 +95,8 @@
     "ime_20": 85020,
     "overlay_cycle": 19681,
     "animation_60hz": 3765,
-    "animation_120hz": 7365
+    "animation_120hz": 7365,
+    "cancel_1000": 539,
+    "cancel_5000": 3249
   }
 }

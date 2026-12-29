@@ -222,4 +222,116 @@ void main() {
       ]);
     });
   }
+
+  for (final invalid in [false, true]) {
+    testWidgets(
+      'unrelated edit clears waiting and restores prior error=$invalid',
+      (t) async {
+        final gate = Completer<ValidationResult?>();
+        bool submitting = false;
+        final rule = ValidatorBuilder<String>((_) {
+          if (submitting) return gate.future;
+          return invalid ? bad : null;
+        });
+        await t.pumpWidget(
+          ShadcnApp(
+            home: Form(
+              controller: c,
+              onSubmit: (_, _) => count++,
+              child: Column(
+                children: [
+                  const SubmitButton(
+                    loading: Text('waiting'),
+                    child: Text('ready'),
+                  ),
+                  FormEntry<String>(
+                    key: k,
+                    validator: rule,
+                    child: const TextField(initialValue: 'a'),
+                  ),
+                  const FormEntry<String>(
+                    key: source,
+                    child: TextField(initialValue: 'b'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        final x = t.element(find.byType(SubmitButton));
+        final prior = c.getSyncError(k);
+        submitting = true;
+        final first = x.submitForm();
+        await t.pumpAndSettle();
+        expect(find.text('waiting'), findsOneWidget);
+        await t.enterText(find.byType(EditableText).last, 'changed');
+        await t.pumpAndSettle();
+        expect((await first).cancelled, isTrue);
+        expect(c.getSyncError(k), same(prior));
+        expect(c.errors.values.whereType<WaitingResult>(), isEmpty);
+        expect(find.text('waiting'), findsNothing);
+        expect(count, 0);
+        if (!invalid) {
+          submitting = false;
+          final retry = await x.submitForm();
+          expect(retry.cancelled, isFalse);
+          expect(count, 1);
+        }
+        gate.complete(
+          const ReplaceResult<String>(
+            'expired',
+            state: FormValidationMode.submitted,
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(c.getValue(k), 'a');
+        expect(c.getSyncError(k), same(prior));
+        expect(count, invalid ? 0 : 1);
+      },
+    );
+  }
+  testWidgets('cancelling does not erase a completed sibling error', (t) async {
+    final gate = Completer<ValidationResult?>();
+    bool submitting = false;
+    final rule = ValidatorBuilder<String>(
+      (_) => submitting ? gate.future : null,
+    );
+    await t.pumpWidget(
+      ShadcnApp(
+        home: Form(
+          controller: c,
+          child: Column(
+            children: [
+              const Text('submit'),
+              FormEntry<String>(
+                key: k,
+                validator: rule,
+                child: const TextField(initialValue: 'a'),
+              ),
+              FormEntry<String>(
+                key: source,
+                validator: ValidatorBuilder<String>((_) => bad),
+                child: const TextField(initialValue: 'b'),
+              ),
+              const FormEntry<String>(
+                key: FormKey<String>('other'),
+                child: TextField(initialValue: 'c'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    submitting = true;
+    final f = t.element(find.text('submit')).submitForm();
+    await t.pump();
+    await t.enterText(find.byType(EditableText).last, 'edited');
+    await t.pumpAndSettle();
+    expect((await f).cancelled, isTrue);
+    expect(c.errors.keys, [source]);
+    gate.complete(bad);
+    await t.pumpAndSettle();
+    expect(c.errors.keys, [source]);
+  });
 }

@@ -724,6 +724,16 @@ class _SliderState extends State<Slider>
   SliderValue? _preview;
   int? _pointer;
   int _gesture = 0;
+  SliderValue? _terminalValue;
+  bool _superseded = false;
+  SliderController? _recognizing;
+
+  void _markSuperseded() => _superseded = true;
+
+  void _stopRecognizing() {
+    _recognizing?.removeListener(_markSuperseded);
+    _recognizing = null;
+  }
 
   void _controllerChanged() {
     if (!_dragging) return;
@@ -746,6 +756,7 @@ class _SliderState extends State<Slider>
   void dispose() {
     _gesture++;
     _pointer = null;
+    _stopRecognizing();
     _releaseDrag();
     super.dispose();
   }
@@ -799,8 +810,9 @@ class _SliderState extends State<Slider>
     return widget.min + snapped * (widget.max - widget.min);
   }
 
-  SliderValue get _normalized {
-    final value = widget.value;
+  SliderValue get _normalized => _normalize(widget.value);
+
+  SliderValue _normalize(SliderValue value) {
     if (!value.isRanged) return SliderValue.single(_unit(value.value));
     return SliderValue.ranged(
       _unit(min(value.start, value.end)),
@@ -830,19 +842,29 @@ class _SliderState extends State<Slider>
   }
 
   void _select(SliderValue next) {
-    if (!enabled) return;
+    if (!enabled || _dragging) return;
+    final controller = widget._controller;
+    final before = controller?.value ?? widget.value;
     final value = _external(next);
     _gesture++;
     widget.onChangeStart?.call(value);
-    if (value != widget.value) widget.onChanged?.call(value);
-    widget.onChangeEnd?.call(value);
-    setState(() => _currentValue = next);
+    // A synchronous model correction in either callback takes precedence.
+    if ((controller == null || controller.value == before) && value != before) {
+      widget.onChanged?.call(value);
+    }
+    _finish(value);
+    setState(
+      () => _currentValue = controller == null
+          ? next
+          : _normalize(controller.value),
+    );
     _scheduleExternalSync();
   }
 
   @override
   void didUpdateWidget(covariant Slider oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.value != _terminalValue) _terminalValue = null;
     final domainChanged =
         widget.min != oldWidget.min ||
         widget.max != oldWidget.max ||
@@ -881,9 +903,11 @@ class _SliderState extends State<Slider>
         if (!mounted || epoch != _gesture) return;
         final current = widget._controller?.value ?? widget.value;
         final changed = external || current != snapshot.value;
+        _terminalValue = current;
         widget.onChangeCancel?.call(changed ? current : origin);
       });
     } else {
+      _terminalValue = widget._controller?.value ?? _external(_currentValue);
       widget.onChangeCancel?.call(origin);
     }
     _scheduleExternalSync();
@@ -897,10 +921,21 @@ class _SliderState extends State<Slider>
     });
   }
 
+  void _finish(SliderValue value) {
+    final committed = widget._controller?.value ?? value;
+    _terminalValue = committed;
+    widget.onChangeEnd?.call(committed);
+  }
+
   @override
   void didReplaceFormValue(SliderValue value) {
+    // Normalization commits the corrected value and consumes this drag.
+    // Detach before writing so the controller cannot also emit a cancel.
+    final alreadyFinished = !_dragging && _terminalValue == widget.value;
+    _gesture++;
+    _releaseDrag();
     widget.onChanged?.call(value);
-    widget.onChangeEnd?.call(value);
+    if (!alreadyFinished) _finish(value);
   }
 
   @override
@@ -923,13 +958,23 @@ class _SliderState extends State<Slider>
             // drag end after it has won the gesture arena. Do not commit it.
             bool available() => _pointer == null;
             return Listener(
-              onPointerDown: (event) => _pointer ??= event.pointer,
+              onPointerDown: (event) {
+                if (_pointer != null) return;
+                _pointer = event.pointer;
+                // Track every write, including changes back to the initial value.
+                _superseded = false;
+                _recognizing = widget._controller;
+                _recognizing?.addListener(_markSuperseded);
+              },
               onPointerUp: (event) {
-                if (_pointer == event.pointer) _pointer = null;
+                if (_pointer != event.pointer) return;
+                _pointer = null;
+                _stopRecognizing();
               },
               onPointerCancel: (event) {
                 if (_pointer != event.pointer) return;
                 _pointer = null;
+                _stopRecognizing();
                 _cancelDrag();
               },
               child: widgets.RawGestureDetector(
@@ -941,6 +986,7 @@ class _SliderState extends State<Slider>
                           _SliderTap
                         >(() => _SliderTap(available), (tap) {
                           tap.onTapUp = (details) {
+                            if (_superseded) return;
                             final position =
                                 details.localPosition.dx / constraints.maxWidth;
                             _select(_move(position, _nearestStart(position)));
@@ -952,14 +998,23 @@ class _SliderState extends State<Slider>
                           _SliderDrag
                         >(() => _SliderDrag(available), (drag) {
                           drag.onStart = (details) {
+                            _stopRecognizing();
                             _gesture++;
                             _dragging = true;
                             widget._controller?.addListener(_controllerChanged);
+                            _dragOrigin =
+                                widget._controller?.value ?? widget.value;
+                            _preview = null;
+                            if (_superseded) {
+                              _cancelDrag(defer: true, external: true);
+                              return;
+                            }
+                            if (widget._controller != null) {
+                              _currentValue = _normalize(_dragOrigin!);
+                            }
                             _moveStart = _nearestStart(
                               details.localPosition.dx / constraints.maxWidth,
                             );
-                            _dragOrigin = widget.value;
-                            _preview = null;
                             widget.onChangeStart?.call(
                               _external(_currentValue),
                             );
@@ -989,7 +1044,7 @@ class _SliderState extends State<Slider>
                             if (!_dragging) return;
                             _releaseDrag();
                             final value = _external(_currentValue);
-                            widget.onChangeEnd?.call(value);
+                            _finish(value);
                             _scheduleExternalSync();
                           };
                         }),

@@ -2299,6 +2299,11 @@ class FormController extends ChangeNotifier {
   int _replacements = 0;
   Future<SubmissionResult>? _pending;
   Completer<void>? _cancelSubmission;
+  // Keep only outstanding submitted checks, never unrelated change validators.
+  final _submittedChecks = <FormKey, ({
+    _ValidatorResultStash pending,
+    _ValidatorResultStash? previous,
+  })>{};
   bool _inSubmitPass = false;
 
   final _dependents = <FormKey, Set<FormKey>>{};
@@ -2394,6 +2399,26 @@ class FormController extends ChangeNotifier {
 
   void _changed() {
     _revision++;
+    if (_submittedChecks.isNotEmpty) {
+      for (final check in _submittedChecks.entries) {
+        final key = check.key;
+        if (!identical(_validity[key], check.value.pending)) continue;
+        final previous = check.value.previous;
+        _publish(
+          key,
+          previous != null && previous.result is! Future
+              ? previous
+              : const _ValidatorResultStash(null, FormValidationMode.changed),
+        );
+        final owner = _owners[key];
+        if (owner is FormEntryState) {
+          owner._pendingField = null;
+          owner._toWaitCounter++;
+        }
+      }
+      _submittedChecks.clear();
+      _scheduleNotification();
+    }
     _cancelSubmission?.complete();
     _cancelSubmission = null;
     _pending = null;
@@ -2729,10 +2754,15 @@ class FormController extends ChangeNotifier {
     final result = resolve(raw);
     final stash = _ValidatorResultStash(result, mode);
     pending = stash;
+    if (mode == FormValidationMode.submitted &&
+        result is Future<ValidationResult?>) {
+      _submittedChecks[key] = (pending: stash, previous: _validity[key]);
+    }
     _publish(key, stash);
     if (result is Future<ValidationResult?>) {
       result.then((value) {
         if (!identical(_validity[key], stash)) return;
+        _submittedChecks.remove(key);
         _publish(key, _ValidatorResultStash(value, mode));
         _scheduleNotification();
       });
