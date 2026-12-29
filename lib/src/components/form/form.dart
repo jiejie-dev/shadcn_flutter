@@ -1635,6 +1635,14 @@ class FormKey<T> extends LocalKey {
     return true;
   }
 
+  _CoveredReplacement<T> _covered(
+    Object? value,
+    FormValidationMode mode,
+    _ValidatorResultStash source,
+  ) {
+    return _CoveredReplacement<T>(value as T, this, mode, source);
+  }
+
   /// Gets the generic type parameter of this key.
   Type get type => T;
 
@@ -2254,6 +2262,19 @@ class Form extends StatefulWidget {
   State<Form> createState() => FormState();
 }
 
+// A public validation future can also be consumed by a different field.
+// Keep the source check with its typed replacement through Future.then.
+class _CoveredReplacement<T> extends ReplaceResult<T> {
+  final _ValidatorResultStash source;
+
+  _CoveredReplacement(
+    super.value,
+    FormKey<T> key,
+    FormValidationMode mode,
+    this.source,
+  ) : super.attached(key: key, state: mode);
+}
+
 class _ValidatorResultStash {
   final FutureOr<ValidationResult?> result;
   final FormValidationMode state;
@@ -2306,6 +2327,7 @@ class FormController extends ChangeNotifier {
     Completer<void>? resume,
   })>{};
   bool _inSubmitPass = false;
+  final _forwarded = <FormKey, _CoveredReplacement>{};
 
   final _dependents = <FormKey, Set<FormKey>>{};
   final _sources = <FormKey, Set<FormKey>>{};
@@ -2400,6 +2422,7 @@ class FormController extends ChangeNotifier {
 
   void _changed() {
     _revision++;
+    _forwarded.clear();
     if (_submittedChecks.isNotEmpty) {
       _submittedChecks.forEach((key, check) {
         check.resume?.complete();
@@ -2697,7 +2720,40 @@ class FormController extends ChangeNotifier {
     _publish(key, stash);
   }
 
+  void _commitReplacement(FormKey key, FormValueState field, Object? value) {
+    _attachedInputs[key] = FormValueState(
+      value: value,
+      validator: field.validator,
+    );
+    _replacements++;
+    final owner = _owners[key];
+    if (owner is FormEntryState) owner._replace(value);
+  }
+
+  // Only the submit pass that covers the original check may consume it.
+  // Wait for all siblings so their completion order cannot overwrite a
+  // more recent normalization. The next pass validates the new source value.
+  void _applyForwarded(Map<FormKey, ValidationResult> errors) {
+    for (final correction in _forwarded.values) {
+      final key = correction.key;
+      final check = _submittedChecks[key];
+      final field = _attachedInputs[key];
+      if (check == null ||
+          !identical(check.previous, correction.source) ||
+          !identical(check.pending, _validity[key]) ||
+          field == null ||
+          errors.containsKey(key) ||
+          field.value == correction.value) {
+        continue;
+      }
+      _commitReplacement(key, field, correction.value);
+      _submittedChecks.remove(key)?.resume?.complete();
+    }
+    _forwarded.clear();
+  }
+
   void _finishSubmittedChecks() {
+    _forwarded.clear();
     for (final check in _submittedChecks.values) {
       check.resume?.complete();
     }
@@ -2725,6 +2781,13 @@ class FormController extends ChangeNotifier {
     // A submitted validator can await getError(), even through another
     // future. Only defer publication, never completion of that future.
     bool deferred = false;
+    bool canReplace(Object? next) =>
+        seen.length < 9 &&
+        !seen.contains(next) &&
+        key.isInstanceOf(next) &&
+        (entry?._supplier?._accepts(next) ?? true) &&
+        !(sources?.contains(key) ?? false);
+
     late FutureOr<ValidationResult?> Function(FutureOr<ValidationResult?>) resolve;
     FutureOr<ValidationResult?> publishWhenCurrent(
       ValidationResult? value,
@@ -2757,8 +2820,19 @@ class FormController extends ChangeNotifier {
           _publish(key, _ValidatorResultStash(resolved, mode));
           _scheduleNotification();
         });
-        if (value is ReplaceResult && replay) return invalid();
-        return value;
+        if (value is ReplaceResult) {
+          if (replay || (value._key != null && value._key != key)) {
+            return invalid();
+          }
+          if (value.value != seen.last) {
+            if (!canReplace(value.value)) return invalid();
+            return key._covered(value.value, mode, pending!);
+          }
+        } else if (value != null) {
+          return value.attach(key);
+        }
+        // A successful final check can follow one or more replacements.
+        return seen.length > 1 ? key._covered(seen.last, mode, pending!) : null;
       }
       if (identical(entry?._pendingSource, result)) {
         entry?._pendingSource = null;
@@ -2792,15 +2866,24 @@ class FormController extends ChangeNotifier {
           return publishWhenCurrent(value, result, replay);
         });
       }
-      if (result is ReplaceResult && result.value != seen.last) {
-        final next = result.value;
-        if (seen.length >= 9 ||
-            seen.contains(next) ||
-            !key.isInstanceOf(next) ||
-            !(entry?._supplier?._accepts(next) ?? true) ||
-            (sources?.contains(key) ?? false)) {
+      if (result is _CoveredReplacement) {
+        final source = result.key;
+        if (_attachedInputs[source]?.value == result.value) return null;
+        if (mode != FormValidationMode.submitted ||
+            !identical(_submittedChecks[source]?.previous, result.source)) {
           return invalid();
         }
+        if (source != key) {
+          _forwarded[source] = result;
+          return null;
+        }
+      }
+      if (result is ReplaceResult && result._key != null && result._key != key) {
+        return invalid();
+      }
+      if (result is ReplaceResult && result.value != seen.last) {
+        final next = result.value;
+        if (!canReplace(next)) return invalid();
         seen.add(next);
         return resolve(_validate(context, field.validator!, next, mode));
       }
@@ -2808,13 +2891,7 @@ class FormController extends ChangeNotifier {
         return result.attach(key);
       }
       if (seen.length > 1) {
-        final value = seen.last;
-        _attachedInputs[key] = FormValueState(
-          value: value,
-          validator: field.validator,
-        );
-        _replacements++;
-        entry?._replace(value);
+        _commitReplacement(key, field, seen.last);
         if (mode != FormValidationMode.submitted &&
             (!fanOut || pending != null)) {
           _refreshAfterReplacement(key, {...?sources, key});
@@ -3144,6 +3221,7 @@ extension FormExtension on BuildContext {
             controller._revision != revision) {
           return SubmissionResult(original, Map.of(errors), cancelled: true);
         }
+        controller._applyForwarded(errors);
         // An earlier cross-field check may have seen the unnormalized value.
         if (version != controller._replacements) {
           if (pass >= 8) {

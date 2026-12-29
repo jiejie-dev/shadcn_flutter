@@ -730,6 +730,13 @@ class _SliderState extends State<Slider>
   SliderValue? _terminalValue;
   SliderValue? _corrected;
   bool _syncScheduled = false;
+  SliderController? _correctionModel;
+
+  void _clearCorrection() {
+    _correctionModel?.removeListener(_clearCorrection);
+    _correctionModel = null;
+    _corrected = null;
+  }
 
   // The supplier applies replacements after the frame. Until then the form
   // already owns the corrected value, unless a newer model write intervenes.
@@ -772,6 +779,7 @@ class _SliderState extends State<Slider>
     _gesture++;
     _pointer = null;
     _stopRecognizing();
+    _clearCorrection();
     _releaseDrag();
     super.dispose();
   }
@@ -890,7 +898,7 @@ class _SliderState extends State<Slider>
     super.didUpdateWidget(oldWidget);
     if (widget.value != _terminalValue) {
       _terminalValue = null;
-      _corrected = null;
+      _clearCorrection();
     }
     final domainChanged =
         widget.min != oldWidget.min ||
@@ -956,7 +964,7 @@ class _SliderState extends State<Slider>
   void _finish(SliderValue value) {
     final committed = widget._controller?.value ?? value;
     _terminalValue = committed;
-    _corrected = null;
+    _clearCorrection();
     // A plain Slider only proposes changes. Its parent confirms them by
     // rebuilding with a new value, and may reject or transform them.
     if (!widget._managed) {
@@ -967,20 +975,45 @@ class _SliderState extends State<Slider>
     final effective = _external(_normalize(committed));
     formValue = effective;
     final key = Data.maybeFind<FormFieldHandle>(context)?.formKey;
-    final published = key == null
-        ? null
-        : Data.maybeFind<FormController>(context)?.getValue(key);
-    if (published is SliderValue && published != effective) {
-      _corrected = published;
+    final form = key == null ? null : Data.maybeFind<FormController>(context);
+    void readCorrection() {
+      if (key == null || form == null) return;
+      final published = form.getValue(key);
+      _corrected = published is SliderValue && published != effective
+          ? published
+          : null;
     }
-    widget.onChangeEnd?.call(_corrected ?? committed);
+
+    readCorrection();
+    final epoch = _gesture;
+    final model = widget._controller;
+    var written = false;
+    void markWrite() => written = true;
+    model?.addListener(markWrite);
+    try {
+      widget.onChangeEnd?.call(_corrected ?? committed);
+    } finally {
+      model?.removeListener(markWrite);
+    }
+    if (!mounted || epoch != _gesture) return;
+    // The end handler can run submitted-only validators. Re-read without
+    // firing the callback twice, unless the application replaced the model.
+    if (written) {
+      _clearCorrection();
+      return;
+    }
+    readCorrection();
+    if (_corrected != null) {
+      _correctionModel = model;
+      model?.addListener(_clearCorrection);
+    }
   }
 
   @override
   void didReplaceFormValue(SliderValue value) {
     // Normalization commits the corrected value and consumes this drag.
     // Detach before writing so the controller cannot also emit a cancel.
-    _corrected = null;
+    _clearCorrection();
     final alreadyFinished = !_dragging && _terminalValue == widget.value;
     _gesture++;
     _releaseDrag();

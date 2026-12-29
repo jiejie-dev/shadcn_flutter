@@ -59,7 +59,11 @@ void main() {
           expect(reference[key], values[2], reason: key);
         }
       }
-      for (final name in ['slider_steps_100', 'reuse_1000']) {
+      for (final name in [
+        'slider_steps_100',
+        'reuse_1000',
+        'reuse_correction_100',
+      ]) {
         final values = List<int>.from(config['${name}_samples_us'] as List)
           ..sort();
         expect(values, hasLength(5));
@@ -91,6 +95,11 @@ void main() {
             calls++;
             return gate;
           }, dependencies: const [source]);
+          var sharing = false;
+          final origin = ValidatorBuilder<String>((_) {
+            calls++;
+            return sharing ? null : gate;
+          }, dependencies: const [source]);
           final page = ShadcnApp(
             home: Form(
               controller: c,
@@ -100,7 +109,7 @@ void main() {
                   for (int i = 1; i < size; i++)
                     FormEntry<String>(
                       key: FormKey<String>('f$i'),
-                      validator: validator,
+                      validator: size == 100 && i == 1 ? origin : validator,
                       child: const _Field(),
                     ),
                 ],
@@ -144,6 +153,37 @@ void main() {
             request.complete(null);
             await t.pumpAndSettle();
             expect(c.errors, isEmpty);
+          }
+          if (size == 100) {
+            // All sibling validators borrow f1's outstanding check. Only f1
+            // may consume its correction, followed by one validation pass.
+            const key = FormKey<String>('f1');
+            final request = Completer<ValidationResult?>();
+            gate = request.future;
+            if (!field.mounted) fail('The source field was unmounted');
+            c.revalidate(field.context, FormValidationMode.changed);
+            await t.pump();
+            gate = c.getError(key) as Future<ValidationResult?>;
+            calls = 0;
+            sharing = true;
+            SubmissionResult? completed;
+            await measure('reuse_correction_100', () async {
+              final pending = field.context.submitForm();
+              Future.value(pending).then((v) => completed = v);
+              gate = null;
+              request.complete(
+                const ReplaceResult<String>(
+                  'fixed',
+                  state: FormValidationMode.changed,
+                ),
+              );
+              await t.pumpAndSettle();
+            });
+            expect(completed?.cancelled, isFalse);
+            expect(completed?.values[key], 'fixed');
+            expect(c.values.values.where((v) => v == 'fixed'), hasLength(1));
+            expect(c.errors, isEmpty);
+            expect(calls, 2 * (size - 1));
           }
           if (size == 1000) {
             final request = Completer<ValidationResult?>();
