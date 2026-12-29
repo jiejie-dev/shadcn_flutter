@@ -238,6 +238,7 @@ class ControlledSlider extends StatelessWidget
   Widget build(BuildContext context) {
     return ControlledComponentAdapter(
       controller: controller,
+      enabled: enabled,
       initialValue: initialValue,
       onChanged: onChanged,
       builder: (context, data) {
@@ -676,13 +677,17 @@ class _SliderState extends State<Slider>
     )..maximumFractionDigits = 12;
   }
 
-  bool get enabled => widget.enabled ?? widget.onChanged != null;
+  bool get enabled =>
+      widget.enabled != false &&
+      (widget.onChanged != null ||
+          (widget.enabled == true &&
+              (widget.onChangeStart != null || widget.onChangeEnd != null)));
 
   @override
   void initState() {
     super.initState();
     _currentValue = _normalized;
-    formValue = _currentValue;
+    formValue = _external(_currentValue);
   }
 
   // Only thumb positions are normalized. Snap before converting to domain
@@ -739,10 +744,8 @@ class _SliderState extends State<Slider>
     if (!enabled) return;
     final value = _external(next);
     widget.onChangeStart?.call(value);
-    if (value != widget.value) {
-      widget.onChanged?.call(value);
-      widget.onChangeEnd?.call(value);
-    }
+    if (value != widget.value) widget.onChanged?.call(value);
+    widget.onChangeEnd?.call(value);
     setState(() => _currentValue = next);
     _scheduleExternalSync();
   }
@@ -759,7 +762,15 @@ class _SliderState extends State<Slider>
       _dragOrigin = null;
     }
     if (!_dragging) _currentValue = _normalized;
-    formValue = _normalized;
+    formValue = _external(_normalized);
+  }
+
+  void _cancelDrag() {
+    if (!_dragging) return;
+    _dragging = false;
+    _dragOrigin = null;
+    _scheduleExternalSync();
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _scheduleExternalSync() {
@@ -791,73 +802,72 @@ class _SliderState extends State<Slider>
         padding: EdgeInsets.symmetric(horizontal: densityGap * 0.5),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: !enabled
-                  ? null
-                  : (details) {
-                      final position =
-                          details.localPosition.dx / constraints.maxWidth;
-                      _select(_move(position, _nearestStart(position)));
-                    },
-              onHorizontalDragStart: !enabled
-                  ? null
-                  : (details) {
-                      _dragging = true;
-                      _moveStart = _nearestStart(
-                        details.localPosition.dx / constraints.maxWidth,
-                      );
-                      _dragOrigin = _external(_currentValue);
-                      widget.onChangeStart?.call(_dragOrigin!);
-                    },
-              onHorizontalDragUpdate: !enabled
-                  ? null
-                  : (details) {
-                      if (!_dragging) return;
-                      final position = _moveStart
-                          ? _currentValue.start
-                          : _currentValue.end;
-                      final delta =
-                          details.primaryDelta! / constraints.maxWidth;
-                      if (_currentValue.isRanged &&
-                          _currentValue.start == _currentValue.end &&
-                          _dragOrigin?.start == _dragOrigin?.end) {
-                        _moveStart = delta < 0;
-                      }
-                      final next = _move(position + delta, _moveStart);
-                      final value = _external(next);
-                      if (value != _external(_currentValue)) {
-                        widget.onChanged?.call(value);
-                      }
-                      setState(() => _currentValue = next);
-                    },
-              onHorizontalDragCancel: !enabled
-                  ? null
-                  : () {
-                      _dragging = false;
-                      _dragOrigin = null;
-                      _scheduleExternalSync();
-                    },
-              onHorizontalDragEnd: !enabled
-                  ? null
-                  : (details) {
-                      if (!_dragging) return;
-                      _dragging = false;
-                      final value = _external(_currentValue);
-                      if (value != _dragOrigin) widget.onChangeEnd?.call(value);
-                      _dragOrigin = null;
-                      _scheduleExternalSync();
-                    },
-              child: MouseRegion(
-                cursor: !enabled
-                    ? SystemMouseCursors.forbidden
-                    : SystemMouseCursors.basic,
-                child: Center(
-                  child: SizedBox(
-                    height: 16 * scaling,
-                    child: widget.value.isRanged
-                        ? buildRangedSlider(context, constraints, theme)
-                        : buildSingleSlider(context, constraints, theme),
+            // A platform cancel can reach the drag recognizer as a normal
+            // drag end after it has won the gesture arena. Do not commit it.
+            return Listener(
+              onPointerCancel: (_) => _cancelDrag(),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: !enabled
+                    ? null
+                    : (details) {
+                        final position =
+                            details.localPosition.dx / constraints.maxWidth;
+                        _select(_move(position, _nearestStart(position)));
+                      },
+                onHorizontalDragStart: !enabled
+                    ? null
+                    : (details) {
+                        _dragging = true;
+                        _moveStart = _nearestStart(
+                          details.localPosition.dx / constraints.maxWidth,
+                        );
+                        _dragOrigin = _external(_currentValue);
+                        widget.onChangeStart?.call(_dragOrigin!);
+                      },
+                onHorizontalDragUpdate: !enabled
+                    ? null
+                    : (details) {
+                        if (!_dragging) return;
+                        final position = _moveStart
+                            ? _currentValue.start
+                            : _currentValue.end;
+                        final delta =
+                            details.primaryDelta! / constraints.maxWidth;
+                        if (_currentValue.isRanged &&
+                            _currentValue.start == _currentValue.end &&
+                            _dragOrigin?.start == _dragOrigin?.end) {
+                          _moveStart = delta < 0;
+                        }
+                        final next = _move(position + delta, _moveStart);
+                        final value = _external(next);
+                        if (value != _external(_currentValue)) {
+                          widget.onChanged?.call(value);
+                        }
+                        setState(() => _currentValue = next);
+                      },
+                onHorizontalDragCancel: enabled ? _cancelDrag : null,
+                onHorizontalDragEnd: !enabled
+                    ? null
+                    : (details) {
+                        if (!_dragging) return;
+                        _dragging = false;
+                        final value = _external(_currentValue);
+                        widget.onChangeEnd?.call(value);
+                        _dragOrigin = null;
+                        _scheduleExternalSync();
+                      },
+                child: MouseRegion(
+                  cursor: !enabled
+                      ? SystemMouseCursors.forbidden
+                      : SystemMouseCursors.basic,
+                  child: Center(
+                    child: SizedBox(
+                      height: 16 * scaling,
+                      child: widget.value.isRanged
+                          ? buildRangedSlider(context, constraints, theme)
+                          : buildSingleSlider(context, constraints, theme),
+                    ),
                   ),
                 ),
               ),

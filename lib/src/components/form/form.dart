@@ -2355,30 +2355,10 @@ class FormController extends ChangeNotifier {
   void revalidate(BuildContext context, FormValidationMode state) {
     bool changed = false;
     for (var entry in _attachedInputs.entries) {
-      var key = entry.key;
-      var value = entry.value;
-      if (value.validator != null) {
-        var future = _validate(context, value.validator!, value.value, state);
-        if (_validity[key]?.result != future) {
-          if (future is Future<ValidationResult?>) {
-            _validity[key] = _ValidatorResultStash(future, state);
-            future.then((value) {
-              if (_validity[key]?.result == future) {
-                _validity[key] =
-                    _ValidatorResultStash(value?.attach(key), state);
-                WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-                  if (_disposed) {
-                    return;
-                  }
-                  notifyListeners();
-                });
-              }
-            });
-          } else {
-            _validity[key] = _ValidatorResultStash(future, state);
-          }
-          changed = true;
-        }
+      final field = entry.value;
+      if (field.validator != null &&
+          _validateField(context, entry.key, field, state)) {
+        changed = true;
       }
     }
     if (changed) {
@@ -2438,23 +2418,33 @@ class FormController extends ChangeNotifier {
     return _validity[key]?.result;
   }
 
-  void _validateField(BuildContext context, FormKey key, FormValueState field,
+  bool _validateField(BuildContext context, FormKey key, FormValueState field,
       FormValidationMode mode) {
     final validator = field.validator;
-    final result = validator == null
+    final raw = validator == null
         ? null
         : _validate(context, validator, field.value, mode);
+    // Attach before publishing, including futures returned by getError().
+    final FutureOr<ValidationResult?> result = raw is Future<ValidationResult?>
+        ? raw.then((value) => value?.attach(key))
+        : raw?.attach(key);
+    final previous = _validity[key];
+    if (previous != null && previous.result == null && result == null) {
+      return false;
+    }
     final stash = _ValidatorResultStash(result, mode);
     _validity[key] = stash;
     if (result is Future<ValidationResult?>) {
       result.then((value) {
         if (!identical(_validity[key], stash)) return;
-        _validity[key] = _ValidatorResultStash(value?.attach(key), mode);
+        _validity[key] = _ValidatorResultStash(value, mode);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!_disposed) notifyListeners();
         });
+        WidgetsBinding.instance.ensureVisualUpdate();
       });
     }
+    return true;
   }
 
   void _detach(FormFieldHandle handle) {
@@ -2707,7 +2697,7 @@ extension FormExtension on BuildContext {
     for (final entry in controller._validity.entries) {
       final key = entry.key;
       void collect(ValidationResult? error) {
-        if (error != null) errors[key] = error.attach(key);
+        if (error != null) errors[key] = error;
       }
 
       final result = entry.value.result;
@@ -2786,24 +2776,33 @@ mixin FormValueSupplier<T, X extends StatefulWidget> on State<X> {
     }
     final currentCounter = ++_futureCounter;
     var validationResult = state.reportNewFormValue<T>(value);
+    void apply(ValidationResult? result) {
+      if (result is! ReplaceResult<T>) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            _futureCounter != currentCounter ||
+            !identical(_entryState, state)) {
+          return;
+        }
+        // Validator, dependencies or controller can change without a new edit.
+        // Only the currently published result may write into this field.
+        final controller = Data.maybeFind<FormController>(context);
+        final key = result._key;
+        if (controller != null &&
+            key != null &&
+            !identical(controller.getError(key), result)) {
+          return;
+        }
+        didReplaceFormValue(result.value);
+      });
+      // An async result may arrive while the scheduler is idle.
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+
     if (validationResult is Future<ValidationResult?>) {
-      validationResult.then((value) {
-        if (_futureCounter == currentCounter) {
-          if (value is ReplaceResult<T>) {
-            WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-              if (mounted && _futureCounter == currentCounter) {
-                didReplaceFormValue(value.value);
-              }
-            });
-          }
-        }
-      });
-    } else if (validationResult is ReplaceResult<T>) {
-      WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        if (mounted && _futureCounter == currentCounter) {
-          didReplaceFormValue(validationResult.value);
-        }
-      });
+      validationResult.then(apply);
+    } else {
+      apply(validationResult);
     }
   }
 }

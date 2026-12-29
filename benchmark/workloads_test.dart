@@ -1,0 +1,293 @@
+// CPU cost of widget workloads in flutter_test, not raster or device frame times.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+class _Field extends StatefulWidget {
+  const _Field();
+  @override
+  State<_Field> createState() => _FieldState();
+}
+
+class _FieldState extends State<_Field> with FormValueSupplier<String, _Field> {
+  @override
+  void initState() {
+    super.initState();
+    formValue = 'abc';
+  }
+
+  @override
+  void didReplaceFormValue(String value) {
+    formValue = value;
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+class _Text extends TextEditingController {
+  bool get listening => hasListeners;
+}
+
+class _Focus extends FocusNode {
+  bool get listening => hasListeners;
+}
+
+void main() {
+  testWidgets(
+    'layout, dependent fields, scrolling, overlays, input and animation workloads',
+    (t) async {
+      final config =
+          jsonDecode(File('benchmark/workloads.json').readAsStringSync())
+              as Map<String, dynamic>;
+      final warmup = config['warmup'] as int;
+      final count = config['samples'] as int;
+      final reference = (config['median_us'] as Map).cast<String, int>();
+      final samples = <String, List<int>>{};
+      Future<void> measure(String name, Future<void> Function() work) async {
+        final timer = Stopwatch()..start();
+        await work();
+        (samples[name] ??= []).add(timer.elapsedMicroseconds);
+      }
+
+      Future<void> clear() async {
+        await t.pumpWidget(const SizedBox());
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      }
+
+      for (int iteration = 0; iteration < warmup + count; iteration++) {
+        for (final size in [100, 500]) {
+          final c = FormController();
+          const source = FormKey<String>('source');
+          int calls = 0;
+          final validator = ValidatorBuilder<String>((_) {
+            calls++;
+            return null;
+          }, dependencies: const [source]);
+          final page = ShadcnApp(
+            home: Form(
+              controller: c,
+              child: Column(
+                children: [
+                  const FormEntry<String>(key: source, child: _Field()),
+                  for (int i = 1; i < size; i++)
+                    FormEntry<String>(
+                      key: FormKey<String>('f$i'),
+                      validator: validator,
+                      child: const _Field(),
+                    ),
+                ],
+              ),
+            ),
+          );
+          await measure('mount_$size', () async {
+            await t.pumpWidget(page);
+          });
+          expect(c.values.length, size);
+          final field = t.state<_FieldState>(find.byType(_Field).first);
+          calls = 0;
+          await measure('dependents_$size', () async {
+            field.formValue = 'new';
+            await t.pump();
+          });
+          expect(calls, size - 1);
+          await measure('dispose_$size', clear);
+          expect(c.values, isEmpty);
+          expect(c.validities, isEmpty);
+          c.dispose();
+        }
+
+        final scroll = ScrollController();
+        Widget table(int rows) => ShadcnApp(
+          home: SingleChildScrollView(
+            controller: scroll,
+            child: Table(
+              columnWidths: {
+                for (int i = 0; i < 6; i++) i: const FixedTableSize(80),
+              },
+              rowHeights: {
+                for (int i = 0; i < rows; i++) i: const FixedTableSize(20),
+              },
+              rows: List.generate(
+                rows,
+                (_) => TableRow(
+                  cells: List.generate(
+                    6,
+                    (_) => const TableCell(child: SizedBox()),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pumpWidget(table(48));
+        await measure('table_resize_scroll', () async {
+          await t.pumpWidget(table(72));
+          scroll.jumpTo(400);
+          await t.pump();
+          await t.pumpWidget(table(48));
+        });
+        expect(
+          t
+              .renderObject<RenderTableLayout>(find.byType(RawTableLayout))
+              .getOffset(6, 48),
+          const Offset(480, 960),
+        );
+        await clear();
+        scroll.dispose();
+
+        final list = ScrollController();
+        int built = 0;
+        await measure('list_10000', () async {
+          await t.pumpWidget(
+            ShadcnApp(
+              home: ListView.builder(
+                controller: list,
+                itemCount: 10000,
+                itemExtent: 48,
+                itemBuilder: (_, i) {
+                  built++;
+                  return Checkbox(
+                    state: CheckboxState.unchecked,
+                    onChanged: (_) {},
+                    trailing: Text('row $i'),
+                  );
+                },
+              ),
+            ),
+          );
+          for (int i = 1; i <= 5; i++) {
+            list.jumpTo(i * 4800);
+            await t.pump();
+          }
+        });
+        expect(built, inInclusiveRange(60, 300));
+        await clear();
+        list.dispose();
+
+        final text = _Text();
+        final focus = _Focus();
+        Widget input(bool clear) => ShadcnApp(
+          home: Center(
+            child: TextField(
+              controller: text,
+              focusNode: focus,
+              features: clear ? const [InputFeature.clear()] : const [],
+            ),
+          ),
+        );
+        await t.pumpWidget(input(false));
+        await measure('ime_20', () async {
+          for (int i = 1; i <= 20; i++) {
+            final value = '文字$i';
+            text.value = TextEditingValue(
+              text: value,
+              selection: TextSelection.collapsed(offset: value.length),
+              composing: TextRange(start: 0, end: value.length),
+            );
+            await t.pumpWidget(input(i.isOdd));
+          }
+        });
+        expect(text.text, '文字20');
+        await clear();
+        expect([text.listening, focus.listening], everyElement(isFalse));
+        focus.dispose();
+        text.dispose();
+
+        await t.pumpWidget(
+          ShadcnApp(
+            home: Scaffold(
+              child: Center(
+                child: Select<int>(
+                  value: 1,
+                  onChanged: (_) {},
+                  itemBuilder: (_, _) => const Text('anchor'),
+                  popup: (_) => const Text('popup'),
+                ),
+              ),
+            ),
+          ),
+        );
+        final context = t.element(find.text('anchor'));
+        await measure('overlay_cycle', () async {
+          final toast = showToast(
+            context: context,
+            showDuration: const Duration(hours: 1),
+            builder: (_, _) => const Text('message'),
+          );
+          await t.pumpAndSettle();
+          toast.close();
+          await t.pumpAndSettle();
+          expect(toast.isShowing, isFalse);
+          final done = showDialog<void>(
+            context: context,
+            builder: (_) => const Text('dialog'),
+          );
+          await t.pumpAndSettle();
+          Navigator.of(t.element(find.text('dialog'))).pop();
+          await t.pumpAndSettle();
+          await done;
+          await t.tap(find.text('anchor'));
+          await t.pumpAndSettle();
+          expect(find.text('popup'), findsOneWidget);
+          await t.tapAt(const Offset(4, 4));
+          await t.pumpAndSettle();
+        });
+        expect(find.text('popup'), findsNothing);
+        expect(find.text('message'), findsNothing);
+        expect(find.text('dialog'), findsNothing);
+        await clear();
+
+        for (final hz in [60, 120]) {
+          Widget row(bool on) => ShadcnApp(
+            home: Center(
+              child: Row(
+                children: [
+                  for (int i = 0; i < 8; i++)
+                    Switch(value: on, onChanged: (_) {}),
+                ],
+              ),
+            ),
+          );
+          await t.pumpWidget(row(false));
+          await t.pumpAndSettle();
+          await t.pumpWidget(row(true));
+          await measure('animation_${hz}hz', () async {
+            for (int i = 0; i < hz ~/ 5; i++) {
+              await t.pump(Duration(microseconds: (1000000 / hz).round()));
+            }
+          });
+          await clear();
+        }
+      }
+      final medians = <String, int>{};
+      for (final entry in samples.entries) {
+        final values = entry.value.skip(warmup).toList()..sort();
+        medians[entry.key] = values[values.length ~/ 2];
+      }
+      expect(medians.keys, unorderedEquals(reference.keys));
+      final ratios = {
+        for (final m in medians.entries) m.key: m.value / reference[m.key]!,
+      };
+      stdout.writeln(
+        'SHADCN_WORKLOADS ${jsonEncode({'median_us': medians, 'relative_to_reference': ratios, 'environment': Platform.version})}',
+      );
+      // Compare growth for a 5x increase, not absolute CI runner speed.
+      for (final phase in ['mount', 'dependents', 'dispose']) {
+        expect(
+          medians['${phase}_500']!,
+          lessThan(15 * medians['${phase}_100']!),
+          reason: phase,
+        );
+      }
+      if (const bool.fromEnvironment('SHADCN_SAME_MACHINE')) {
+        for (final ratio in ratios.entries) {
+          expect(ratio.value, lessThanOrEqualTo(1.5), reason: ratio.key);
+        }
+      }
+    },
+  );
+}

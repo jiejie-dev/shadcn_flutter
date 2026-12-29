@@ -1,0 +1,21 @@
+{
+  "machine": "Apple M2 Max, macOS arm64",
+  "flutter": "3.41.10-ohos-0.0.2-beta",
+  "runner": "flutter test --no-pub -r expanded --concurrency=1 benchmark",
+  "warmup": 2,
+  "samples": 5,
+  "median_us": {
+    "mount_100": 6722,
+    "dependents_100": 449,
+    "dispose_100": 966,
+    "mount_500": 25835,
+    "dependents_500": 1169,
+    "dispose_500": 4698,
+    "table_resize_scroll": 41732,
+    "list_10000": 135637,
+    "ime_20": 85020,
+    "overlay_cycle": 19681,
+    "animation_60hz": 3765,
+    "animation_120hz": 7365
+  }
+}
