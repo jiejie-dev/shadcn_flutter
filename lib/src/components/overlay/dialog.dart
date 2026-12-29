@@ -810,6 +810,7 @@ class _DialogOverlayWrapperState<T> extends State<_DialogOverlayWrapper<T>>
 
   @override
   Future<void> close([bool immediate = false]) {
+    if (!widget.route.isActive) return widget.route.completed;
     if (immediate || !widget.route.isCurrent) {
       widget.route.navigator?.removeRoute(widget.route);
     } else {
@@ -820,21 +821,19 @@ class _DialogOverlayWrapperState<T> extends State<_DialogOverlayWrapper<T>>
 
   @override
   void closeLater() {
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      if (widget.route.isCurrent) {
-        widget.route.navigator?.pop();
-      } else {
-        widget.route.navigator?.removeRoute(widget.route);
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) close();
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override
   Future<void> closeWithResult<X>([X? value]) {
+    if (!widget.route.isActive) return widget.route.completed;
     if (widget.route.isCurrent) {
       widget.route.navigator?.pop(value);
     } else {
-      widget.route.navigator?.removeRoute(widget.route);
+      widget.route.navigator?.removeRoute(widget.route, value);
     }
     return widget.route.completed;
   }
@@ -915,17 +914,13 @@ class DialogOverlayHandler extends OverlayHandler {
         InheritedTheme.capture(from: context, to: navigatorState.context);
     final CapturedData data =
         Data.capture(from: context, to: navigatorState.context);
+    late final _DialogHandle<T> handle;
     var dialogRoute = DialogRoute<T>(
       context: context,
       builder: (context) {
         final theme = Theme.of(context);
         final surfaceOpacity = theme.surfaceOpacity;
-        var child = _DialogOverlayWrapper(
-          route: ModalRoute.of(context) as DialogRoute<T>,
-          child: Builder(builder: (context) {
-            return builder(context);
-          }),
-        );
+        final child = handle.wrap(key, builder);
         if (overlayBarrier != null) {
           return MultiModel(
             data: const [
@@ -971,10 +966,9 @@ class DialogOverlayHandler extends OverlayHandler {
       },
       alignment: Alignment.center,
     );
-    navigatorState.push(
-      dialogRoute,
-    );
-    return DialogOverlayCompleter(dialogRoute);
+    handle = _DialogHandle<T>(dialogRoute);
+    navigatorState.push(dialogRoute);
+    return handle;
   }
 }
 
@@ -1052,18 +1046,14 @@ class FullScreenDialogOverlayHandler extends OverlayHandler {
         InheritedTheme.capture(from: context, to: navigatorState.context);
     final CapturedData data =
         Data.capture(from: context, to: navigatorState.context);
+    late final _DialogHandle<T> handle;
     var dialogRoute = DialogRoute<T>(
       context: context,
       fullScreen: true,
       builder: (context) {
         final theme = Theme.of(context);
         final surfaceOpacity = theme.surfaceOpacity;
-        var child = _DialogOverlayWrapper(
-          route: ModalRoute.of(context) as DialogRoute<T>,
-          child: Builder(builder: (context) {
-            return builder(context);
-          }),
-        );
+        final child = handle.wrap(key, builder);
         if (overlayBarrier != null) {
           return MultiModel(
             data: const [
@@ -1109,10 +1099,9 @@ class FullScreenDialogOverlayHandler extends OverlayHandler {
       },
       alignment: Alignment.center,
     );
-    navigatorState.push(
-      dialogRoute,
-    );
-    return DialogOverlayCompleter(dialogRoute);
+    handle = _DialogHandle<T>(dialogRoute);
+    navigatorState.push(dialogRoute);
+    return handle;
   }
 }
 
@@ -1147,34 +1136,88 @@ class DialogOverlayCompleter<T> extends OverlayCompleter<T> {
   /// ```dart
   /// DialogOverlayCompleter(myDialogRoute)
   /// ```
-  DialogOverlayCompleter(this.route);
+  DialogOverlayCompleter(this.route) : _handle = _DialogHandle<T>(route);
+
+  final _DialogHandle<T> _handle;
+
+  @override
+  Future<void> get animationFuture => _handle.animationFuture;
+
+  @override
+  void dispose() => _handle.dispose();
+
+  /// For manually wrapped cancellable routes, use a nullable result type.
+  @override
+  Future<T> get future => route.popped.then((value) => value as T);
+
+  @override
+  bool get isAnimationCompleted => _handle.isAnimationCompleted;
+
+  @override
+  bool get isCompleted => _handle.isCompleted;
+
+  @override
+  void remove() => _handle.remove();
+}
+
+// Handlers promise Future<T?>, even when the caller requests a non-null T.
+// Keep the narrower public DialogOverlayCompleter<T>.future source-compatible.
+class _DialogHandle<T> extends OverlayCompleter<T> {
+  final DialogRoute<T> route;
+  bool _popped = false;
+  bool _finished = false;
+
+  final _detached = ValueNotifier(false);
+
+  _DialogHandle(this.route) {
+    route.popped.then((_) {
+      _popped = true;
+    });
+    route.completed.then((_) {
+      _finished = true;
+      _detached.dispose();
+    });
+  }
+
+  Widget wrap(Key? key, WidgetBuilder builder) {
+    final child = _DialogOverlayWrapper<T>(
+      key: key,
+      route: route,
+      child: Builder(builder: builder),
+    );
+    if (key == null) return child;
+    // A popped route still paints during its exit. Release its keyed subtree
+    // when the controller immediately reuses that key for a new overlay.
+    return ValueListenableBuilder<bool>(
+      valueListenable: _detached,
+      child: child,
+      builder: (_, detached, child) =>
+          detached ? const SizedBox.shrink() : child!,
+    );
+  }
+
+  @override
+  Future<T?> get future => route.popped;
 
   @override
   Future<void> get animationFuture => route.completed;
 
   @override
-  void dispose() {
-    route.dispose();
-  }
+  bool get isCompleted => _popped;
 
   @override
-  Future<T> get future => route.popped.then((value) {
-        assert(value is T, 'Dialog route was closed without returning a value');
-        return value as T;
-      });
-
-  @override
-  bool get isAnimationCompleted => route.animation?.isCompleted ?? true;
-
-  @override
-  bool get isCompleted => route.animation?.isCompleted ?? true;
+  bool get isAnimationCompleted => _finished;
 
   @override
   void remove() {
-    if (route.isCurrent) {
-      route.navigator?.pop();
-    } else {
+    if (_finished) return;
+    if (route.isActive) {
       route.navigator?.removeRoute(route);
+    } else {
+      _detached.value = true;
     }
   }
+
+  @override
+  void dispose() => remove();
 }

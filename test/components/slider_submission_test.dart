@@ -99,6 +99,67 @@ void main() {
       expect(form.getValue(key), initial);
     });
   }
+  for (final previewFrame in [false, true]) {
+    for (final ranged in [false, true]) {
+      testWidgets('external edit during drag is submitted before rebuild '
+          'preview=$previewFrame range=$ranged', (t) async {
+        if (ranged) model.setRange(.2, .8);
+        await t.pumpWidget(page());
+        final drag = await t.startGesture(t.getCenter(slider));
+        await drag.moveBy(const Offset(30, 0));
+        await drag.moveBy(const Offset(100, 0));
+        expect(changes, isNotEmpty);
+        if (previewFrame) await t.pump();
+        final edit = ranged
+            ? const SliderValue.ranged(.4, .9)
+            : const SliderValue.single(.9);
+        model.value = edit;
+        await drag.up();
+        t.element(slider).submitForm();
+        expect(saved, [edit]);
+        expect(ends, isEmpty);
+        await t.pumpAndSettle();
+        expect(model.value, edit);
+        expect(form.getValue(key), edit);
+        expect(t.widget<Slider>(slider).value, edit);
+      });
+    }
+  }
+  for (final internal in [false, true]) {
+    testWidgets('drag starts at pending submit correction internal=$internal', (
+      t,
+    ) async {
+      var correcting = false;
+      const target = SliderValue.single(.7);
+      await t.pumpWidget(
+        page(
+          internal: internal,
+          validator: ValidatorBuilder<SliderValue>((v) {
+            if (!correcting || v != initial) return null;
+            return const ReplaceResult<SliderValue>(
+              target,
+              state: FormValidationMode.submitted,
+            );
+          }),
+        ),
+      );
+      await t.pumpAndSettle();
+      correcting = true;
+      t.element(slider).submitForm();
+      correcting = false;
+      expect(saved, [target]);
+      final drag = await t.startGesture(t.getCenter(slider));
+      await drag.moveBy(const Offset(30, 0));
+      await drag.moveBy(Offset(t.getSize(slider).width / 10, 0));
+      await drag.up();
+      const expected = SliderValue.single(.8);
+      expect(ends, [expected]);
+      expect(saved, [target, expected]);
+      await t.pumpAndSettle();
+      expect(t.widget<Slider>(slider).value, expected);
+      expect(form.getValue(key), expected);
+    });
+  }
   testWidgets('range steps use the updated peer and new position', (t) async {
     model.setRange(.2, .7);
     await t.pumpWidget(page());

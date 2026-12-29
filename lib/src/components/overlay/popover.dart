@@ -110,6 +110,14 @@ class PopoverOverlayHandler extends OverlayHandler {
           child: AnimatedBuilder(
               animation: isClosed,
               builder: (innerContext, child) {
+                // Covered entries keep their state, but their ticker is muted.
+                // An explicit dismissal must not wait for the covering route.
+                if (isClosed.value && !TickerMode.valuesOf(innerContext).enabled) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    popoverEntry.remove();
+                  });
+                  return const SizedBox.shrink();
+                }
                 return FocusScope(
                   autofocus: dismissBackdropFocus,
                   canRequestFocus: !isClosed.value,
@@ -927,6 +935,9 @@ class Popover {
   /// Use [PopoverController.show] to create and display popovers.
   Popover._(this.key, this.entry);
 
+  bool _keyReleased = false;
+  bool get _inactive => _keyReleased || entry.isAnimationCompleted;
+
   /// Closes this popover with optional immediate dismissal.
   ///
   /// If [immediate] is true, skips closing animations and removes the popover
@@ -943,9 +954,10 @@ class Popover {
   /// await popover.close(true); // Immediate close
   /// ```
   Future<void> close([bool immediate = false]) {
-    var currentState = key.currentState;
-    if (currentState != null) {
-      return currentState.close(immediate);
+    if (_inactive) return Future.value();
+    final state = currentState;
+    if (state != null) {
+      return state.close(immediate);
     } else {
       entry.remove();
     }
@@ -957,9 +969,10 @@ class Popover {
   /// This method queues the close operation for the next frame, allowing
   /// any current operations to complete before dismissing the popover.
   void closeLater() {
-    var currentState = key.currentState;
-    if (currentState != null) {
-      currentState.closeLater();
+    if (_inactive) return;
+    final state = currentState;
+    if (state != null) {
+      state.closeLater();
     } else {
       entry.remove();
     }
@@ -979,7 +992,8 @@ class Popover {
   /// Returns null if the popover has been disposed or is not currently
   /// in the widget tree. Useful for checking popover status and accessing
   /// advanced control methods.
-  OverlayHandlerStateMixin? get currentState => key.currentState;
+  OverlayHandlerStateMixin? get currentState =>
+      _inactive ? null : key.currentState;
 }
 
 /// A controller for managing multiple popovers and their lifecycle.
@@ -1121,6 +1135,16 @@ class PopoverController extends ChangeNotifier {
     OverlayBarrier? overlayBarrier,
     OverlayHandler? handler,
   }) async {
+    if (key != null) {
+      // A key can only belong to one mounted anchor, including during exit.
+      for (final previous in [..._openPopovers, ..._closing]) {
+        if (previous.key == key && !previous._inactive) {
+          previous._keyReleased = true;
+          previous.remove();
+          _trackExit(previous);
+        }
+      }
+    }
     if (closeOthers) {
       close();
     }

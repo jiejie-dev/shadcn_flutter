@@ -2845,11 +2845,14 @@ class FormController extends ChangeNotifier {
           _scheduleNotification();
         });
         if (value is ReplaceResult) {
+          // A malformed old correction still belongs to the covered check.
           if (replay || (value._key != null && value._key != key)) {
-            return invalid();
+            return _CoveredInvalid(invalid(), key, pending!);
           }
           if (value.value != seen.last) {
-            if (!canReplace(value.value)) return invalid();
+            if (!canReplace(value.value)) {
+              return _CoveredInvalid(invalid(), key, pending!);
+            }
             return key._covered(value.value, mode, pending!);
           }
         } else if (value is InvalidResult) {

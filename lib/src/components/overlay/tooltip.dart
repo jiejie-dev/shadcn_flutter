@@ -566,6 +566,14 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
             child: AnimatedBuilder(
                 animation: isClosed,
                 builder: (innerContext, child) {
+                  // Covered entries keep their state, but their ticker is muted.
+                  // An explicit dismissal must not wait for the covering route.
+                  if (isClosed.value && !TickerMode.valuesOf(innerContext).enabled) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      popoverEntry.remove();
+                    });
+                    return const SizedBox.shrink();
+                  }
                   return AnimatedValueBuilder.animation(
                       value: isClosed.value ? 0.0 : 1.0,
                       initialValue: 0.0,

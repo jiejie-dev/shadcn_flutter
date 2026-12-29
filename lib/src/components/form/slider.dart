@@ -796,6 +796,9 @@ class _SliderState extends State<Slider>
     // even if move/up arrive before the next widget rebuild.
     _dragOrigin = current;
     _cancelDrag(defer: true, external: true);
+    // The listener installed by _watchModel will only see subsequent writes.
+    // A submit in this frame must already observe the interrupting write.
+    _modelWrite();
   }
 
   void _releaseDrag() {
@@ -1095,16 +1098,15 @@ class _SliderState extends State<Slider>
                             _gesture++;
                             _dragging = true;
                             widget._controller?.addListener(_controllerChanged);
-                            _dragOrigin = _liveValue ?? widget.value;
+                            final live = _liveValue;
+                            _dragOrigin = live ?? widget.value;
                             _clearCorrection();
                             _preview = null;
                             if (_superseded) {
                               _cancelDrag(defer: true, external: true);
                               return;
                             }
-                            if (widget._controller != null) {
-                              _currentValue = _normalize(_dragOrigin!);
-                            }
+                            if (live != null) _currentValue = _normalize(live);
                             _moveStart = _nearestStart(
                               details.localPosition.dx / constraints.maxWidth,
                             );

@@ -10,6 +10,10 @@ void main() {
     'oldFirst',
     'newFirst',
     'oldInvalid',
+    'oldMalformed',
+    'newBeforeMalformed',
+    'oldWrongKey',
+    'newBeforeWrongKey',
     'newBeforeInvalid',
     'oldException',
     'sync',
@@ -76,12 +80,24 @@ void main() {
         Future.value(
           t.element(find.text('submit')).submitForm(),
         ).then((v) => result = v);
-        if (source == 'newFirst' || source == 'newBeforeInvalid') {
+        if (source.startsWith('new')) {
           newer.complete(replacement);
           await t.idle();
         }
         if (source == 'oldException') {
           first.completeError(Exception('obsolete'));
+        } else if (source.endsWith('WrongKey')) {
+          first.complete(
+            const ReplaceResult<String>.attached(
+              'obsolete',
+              key: b,
+              state: FormValidationMode.initial,
+            ),
+          );
+        } else if (source.endsWith('Malformed')) {
+          first.complete(
+            const ReplaceResult<int>(42, state: FormValidationMode.initial),
+          );
         } else if (source.endsWith('Invalid')) {
           first.complete(
             const InvalidResult('obsolete', state: FormValidationMode.initial),
