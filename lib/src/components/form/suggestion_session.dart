@@ -30,16 +30,29 @@ class SuggestionSession extends ValueNotifier<List<String>> {
     value = const [];
   }
 
+  /// A replacement callback can run application code. Defer it until the
+  /// current build has finished, but reject old completions immediately.
+  void refresh(VoidCallback callback) {
+    if (!pending && value.isEmpty) return;
+    final generation = ++_generation;
+    _current = null;
+    pending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_generation == generation) callback();
+    });
+  }
+
   /// Hides prior suggestions immediately, including during async lookup.
   void query(
     FutureOr<Iterable<String>> Function() fetch,
-    bool Function() current,
-  ) {
+    bool Function() current, {
+    bool refreshing = false,
+  }) {
     final generation = ++_generation;
     _current = current;
     pending = true;
     // Notify even when the previous list was empty so Escape is bound.
-    value = <String>[];
+    if (!refreshing) value = <String>[];
     void complete(Iterable<String> items) {
       if (generation != _generation) return;
       pending = false;
@@ -48,6 +61,7 @@ class SuggestionSession extends ValueNotifier<List<String>> {
 
     final result = fetch();
     if (result is Future<Iterable<String>>) {
+      if (refreshing && generation == _generation) value = <String>[];
       result.then(complete, onError: (Object _) => complete(const []));
     } else {
       complete(result);

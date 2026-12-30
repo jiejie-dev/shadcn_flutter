@@ -569,16 +569,35 @@ class _AutoCompleteFeatureState
     }
   }
 
+  bool get _editable => input.enabled && !input.readOnly;
+
   @override
-  void onTextChanged(String text) {
-    final source = controller;
-    if (_session.accepting || source.text != text || _composing(source.value)) {
-      return;
+  void didFeatureUpdate(InputFeature oldFeature) {
+    super.didFeatureUpdate(oldFeature);
+    if (!_editable || !identical(_source, controller)) {
+      _session.clear();
+    } else if (oldFeature is InputAutoCompleteFeature &&
+        oldFeature.querySuggestions != feature.querySuggestions) {
+      final text = controller.text;
+      _session.refresh(() => _query(text, refreshing: true));
     }
-    _session.query(
-      () => feature.querySuggestions(text),
-      () => attached && identical(source, controller) && source.text == text,
-    );
+  }
+
+  @override
+  void onTextChanged(String text) => _query(text);
+
+  void _query(String text, {bool refreshing = false}) {
+    final source = controller;
+    final query = feature.querySuggestions;
+    bool current() =>
+        attached &&
+        _editable &&
+        identical(source, controller) &&
+        source.text == text &&
+        !_composing(source.value) &&
+        feature.querySuggestions == query;
+    if (_session.accepting || !current()) return;
+    _session.query(() => query(text), current, refreshing: refreshing);
   }
 
   @override

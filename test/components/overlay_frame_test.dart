@@ -13,9 +13,25 @@ void main() {
       'freeze',
       'scale',
       'edge',
+      'edgeScale',
+      'edgeBox',
+      'width',
+      'height',
+      'both',
+      'min',
+      'max',
       'scroll',
     ]) {
-      if (mode == 'unlinked' && handler is FixedTooltipOverlayHandler) continue;
+      final box = mode == 'unlinked' || mode == 'edgeBox';
+      if (box && handler is FixedTooltipOverlayHandler) continue;
+      final edge = mode.startsWith('edge');
+      final resize = const {
+        'width',
+        'height',
+        'both',
+        'min',
+        'max',
+      }.contains(mode);
       testWidgets('${handler.runtimeType} same-frame anchor $mode', (t) async {
         final link = LayerLink(),
             phase = ValueNotifier(0),
@@ -31,13 +47,15 @@ void main() {
               builder: (_, i, _) {
                 Widget target = CompositedTransformTarget(
                   link: link,
-                  child: const SizedBox(
-                    width: 80,
-                    height: 24,
-                    child: Text('anchor'),
+                  child: SizedBox(
+                    width: resize && i == 1 ? 190 : 80,
+                    height: resize && i == 1 ? 96 : 24,
+                    child: const Text('anchor'),
                   ),
                 );
-                if (mode == 'scale') {
+                if (mode == 'scale' ||
+                    mode == 'edgeScale' ||
+                    mode == 'edgeBox') {
                   target = Transform.scale(
                     scale: 1.5,
                     alignment: Alignment.topLeft,
@@ -45,8 +63,8 @@ void main() {
                   );
                 }
                 return Positioned(
-                  left: mode == 'edge' && i > 0 ? 655 : 120.0 + i * 50,
-                  top: mode == 'edge' && i > 0 ? 540 : 160,
+                  left: edge && i > 0 ? 655 : 120.0 + i * 50,
+                  top: edge && i > 0 ? 540 : 160,
                   child: target,
                 );
               },
@@ -74,12 +92,21 @@ void main() {
         await t.pumpAndSettle();
         final anchor = find.text('anchor'), panel = find.text('body');
         final entry = handler.show(
-          context: t.element(mode == 'unlinked' ? anchor : find.text('open')),
+          context: t.element(box ? anchor : find.text('open')),
           alignment: Alignment.topLeft,
           anchorAlignment: Alignment.bottomLeft,
-          layerLink: mode == 'unlinked' ? null : link,
+          layerLink: box ? null : link,
           rootOverlay: false,
           follow: mode != 'freeze',
+          widthConstraint: switch (mode) {
+            'width' || 'both' => PopoverConstraint.anchorFixedSize,
+            'min' => PopoverConstraint.anchorMinSize,
+            'max' => PopoverConstraint.anchorMaxSize,
+            _ => PopoverConstraint.flexible,
+          },
+          heightConstraint: mode == 'height' || mode == 'both'
+              ? PopoverConstraint.anchorFixedSize
+              : PopoverConstraint.flexible,
           margin: const EdgeInsets.all(8),
           showDuration: Duration.zero,
           builder: (_) => GestureDetector(
@@ -98,13 +125,31 @@ void main() {
             phase.value = i;
           }
           await t.pump();
-          if (mode == 'unlinked') await t.pump();
+          if (box) await t.pump();
           final expected = mode == 'freeze'
               ? before
-              : mode == 'edge' && i > 0
-              ? const Offset(575, 460)
+              : edge && i > 0
+              ? (mode == 'edge'
+                    ? const Offset(575, 460)
+                    : const Offset(615, 460))
               : t.getBottomLeft(anchor);
           expect(t.getTopLeft(panel), expected);
+          if (resize) {
+            final w = i == 1 ? 190.0 : 80.0;
+            final h = i == 1 ? 96.0 : 24.0;
+            final size = Size(switch (mode) {
+              'width' || 'both' => w,
+              'min' => w.clamp(160.0, 190.0),
+              'max' => w.clamp(80.0, 160.0),
+              _ => 160,
+            }, mode == 'height' || mode == 'both' ? h : 80);
+            expect(t.getSize(panel), size);
+            await t.tapAt(
+              expected + size.bottomRight(Offset.zero) - const Offset(2, 2),
+            );
+            expect(taps, 1);
+            taps = 0;
+          }
           await t.tapAt(expected + const Offset(2, 2));
           expect(taps, greaterThan(0));
           taps = 0;

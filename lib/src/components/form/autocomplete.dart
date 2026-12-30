@@ -423,14 +423,25 @@ class _AutoCompleteState extends State<AutoComplete> {
     return session?.key == widget.key ? session : null;
   }
 
-  void _handleProceed() {
-    if (!mounted || !_isFocused || !_popoverController.hasOpenPopover) return;
+  bool _handleProceed() {
+    if (!mounted || !_isFocused || !_popoverController.hasOpenPopover) {
+      return false;
+    }
     final selectedIndex = _selectedIndex.value;
     if (selectedIndex < 0 || selectedIndex >= _suggestions.value.length) {
-      return;
+      return false;
     }
     final session = _session;
-    if (session != null && !session.accepts(_suggestions.value)) return;
+    if (session != null && !session.accepts(_suggestions.value)) return false;
+    final editor = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorStateOfType<EditableTextState>();
+    if (editor != null) {
+      final value = editor.widget.controller.value;
+      if (value.isComposingRangeValid && !value.composing.isCollapsed) {
+        _popoverController.close();
+        return false;
+      }
+    }
     final suggestion = widget.completer(_suggestions.value[selectedIndex]);
     _popoverController.close();
     session?.clear();
@@ -440,6 +451,7 @@ class _AutoCompleteState extends State<AutoComplete> {
     } finally {
       session?.accepting = false;
     }
+    return true;
   }
 
   @override
@@ -453,8 +465,13 @@ class _AutoCompleteState extends State<AutoComplete> {
         if (!mounted) {
           return;
         }
+        final retain =
+            listEquals(_suggestions.value, widget.suggestions) &&
+            _selectedIndex.value >= 0;
         _suggestions.value = widget.suggestions;
-        _selectedIndex.value = widget.suggestions.isEmpty ? -1 : 0;
+        if (!retain) {
+          _selectedIndex.value = widget.suggestions.isEmpty ? -1 : 0;
+        }
       });
     }
   }
@@ -531,7 +548,11 @@ class _AutoCompleteState extends State<AutoComplete> {
                   AcceptSuggestionIntent:
                       CallbackAction<AcceptSuggestionIntent>(
                         onInvoke: (intent) {
-                          _handleProceed();
+                          // The shortcut may still be bound between an edit
+                          // and the next build. Let Tab traverse in that gap.
+                          if (!_handleProceed()) {
+                            FocusScope.of(context).nextFocus();
+                          }
                           return;
                         },
                       ),
