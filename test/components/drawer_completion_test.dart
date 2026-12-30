@@ -71,6 +71,7 @@ void main() {
               context: ctx,
               alignment: Alignment.center,
               modal: mode != 'modal',
+              consumeOutsideTaps: mode != 'modal',
               barrierDismissable: mode == 'stackDismiss',
               builder: panel,
             )

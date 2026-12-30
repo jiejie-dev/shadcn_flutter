@@ -548,6 +548,7 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
     final themes = InheritedTheme.capture(from: context, to: overlay.context);
     final data = Data.capture(from: context, to: overlay.context);
 
+    final anchorSize = layerLink?.leaderSize ?? anchorBoxSize(context);
     ValueNotifier<bool> isClosed = ValueNotifier(false);
     late OverlayEntry overlayEntry;
     final OverlayPopoverEntry<T> popoverEntry = OverlayPopoverEntry();
@@ -611,19 +612,21 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
                           position: position,
                           alignment: resolvedAlignment,
                           themes: themes,
-                          builder: builder,
-                          // anchorAlignment: anchorAlignment ?? alignment * -1,
+                          builder: withPopoverBarrier(
+                              builder, modal, overlayBarrier),
+                          anchorSize: anchorSize,
                           anchorAlignment: resolvedAnchorAlignment,
                           widthConstraint: widthConstraint,
                           heightConstraint: heightConstraint,
                           regionGroupId: regionGroupId,
                           offset: offset,
                           transitionAlignment: Alignment.center,
-                          margin: EdgeInsets.all(
+                          margin: margin ?? EdgeInsets.all(
                               theme.density.baseContentPadding *
                                   theme.scaling *
                                   3),
-                          follow: false,
+                          follow: layerLink != null && follow,
+                          onTickFollow: onTickFollow,
                           consumeOutsideTaps: !modal && consumeOutsideTaps,
                           allowInvertHorizontal: allowInvertHorizontal,
                           allowInvertVertical: allowInvertVertical,

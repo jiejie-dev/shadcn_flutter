@@ -109,7 +109,8 @@ void main() {
         expect(end.single.value, .3);
         expect(form.getValue(key), c.value);
       } else if (mode == 'correct') {
-        expect(end.single.value, .74);
+        expect(c.value.value, .74);
+        expect(end.single.value, .7);
         expect(saved.single.value, .7);
       } else {
         expect(saved, end);

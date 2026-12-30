@@ -1,0 +1,63 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+/// The query owned by a text field feature and its corresponding popup.
+class SuggestionSession extends ValueNotifier<List<String>> {
+  /// Starts with no active request or selected suggestion.
+  SuggestionSession() : super(const []);
+
+  /// Associates the popup with its field, even inside nested features.
+  final key = GlobalKey();
+  int _generation = 0;
+
+  /// Escape may dismiss a request before its first result arrives.
+  bool pending = false;
+
+  /// Prevents an accepted edit from triggering another request.
+  bool accepting = false;
+  bool Function()? _current;
+
+  /// Only the current text and the latest result may be applied.
+  bool accepts(List<String> items) =>
+      identical(items, value) && (_current?.call() ?? false);
+
+  /// Invalidates outstanding work and dismisses the visible list.
+  void clear() {
+    _generation++;
+    pending = false;
+    _current = null;
+    value = const [];
+  }
+
+  /// Hides prior suggestions immediately, including during async lookup.
+  void query(
+    FutureOr<Iterable<String>> Function() fetch,
+    bool Function() current,
+  ) {
+    final generation = ++_generation;
+    _current = current;
+    pending = true;
+    // Notify even when the previous list was empty so Escape is bound.
+    value = <String>[];
+    void complete(Iterable<String> items) {
+      if (generation != _generation) return;
+      pending = false;
+      value = current() ? items.toList() : const [];
+    }
+
+    final result = fetch();
+    if (result is Future<Iterable<String>>) {
+      result.then(complete, onError: (Object _) => complete(const []));
+    } else {
+      complete(result);
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _current = null;
+    super.dispose();
+  }
+}

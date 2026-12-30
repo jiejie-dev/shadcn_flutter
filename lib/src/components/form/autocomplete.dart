@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'suggestion_session.dart';
+
 /// Function signature for customizing how autocomplete suggestions are applied.
 ///
 /// Takes a [suggestion] string and returns the final text that should be
@@ -416,26 +418,37 @@ class _AutoCompleteState extends State<AutoComplete> {
     }
   }
 
+  SuggestionSession? get _session {
+    final session = Data.maybeFind<SuggestionSession>(context);
+    return session?.key == widget.key ? session : null;
+  }
+
   void _handleProceed() {
     if (!mounted || !_isFocused || !_popoverController.hasOpenPopover) return;
     final selectedIndex = _selectedIndex.value;
     if (selectedIndex < 0 || selectedIndex >= _suggestions.value.length) {
       return;
     }
+    final session = _session;
+    if (session != null && !session.accepts(_suggestions.value)) return;
+    final suggestion = widget.completer(_suggestions.value[selectedIndex]);
     _popoverController.close();
-    var suggestion = _suggestions.value[selectedIndex];
-    suggestion = widget.completer(
-      suggestion,
-    );
-    invokeActionOnFocusedWidget(
-      AutoCompleteIntent(suggestion, _mode),
-    );
+    session?.clear();
+    session?.accepting = true;
+    try {
+      invokeActionOnFocusedWidget(AutoCompleteIntent(suggestion, _mode));
+    } finally {
+      session?.accepting = false;
+    }
   }
 
   @override
   void didUpdateWidget(covariant AutoComplete oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!listEquals(oldWidget.suggestions, widget.suggestions)) {
+    final changed = _session == null
+        ? !listEquals(oldWidget.suggestions, widget.suggestions)
+        : !identical(oldWidget.suggestions, widget.suggestions);
+    if (changed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) {
           return;
@@ -450,6 +463,7 @@ class _AutoCompleteState extends State<AutoComplete> {
     if (!mounted || focused == _isFocused) return;
     _isFocused = focused;
     if (!focused) {
+      _session?.clear();
       _popoverController.close();
       return;
     }
@@ -462,62 +476,71 @@ class _AutoCompleteState extends State<AutoComplete> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-        listenable: Listenable.merge([_selectedIndex, _popoverController]),
-        builder: (context, child) {
-          return FocusableActionDetector(
-            focusNode: _scope,
-            onFocusChange: _onFocusChanged,
-            shortcuts: _popoverController.hasOpenPopover
-                ? {
-                    LogicalKeySet(LogicalKeyboardKey.escape):
-                        const DismissIntent(),
+      listenable: Listenable.merge([_selectedIndex, _popoverController]),
+      builder: (context, child) {
+        final session = _session;
+        final pending = session?.pending ?? false;
+        final open = _popoverController.hasOpenPopover;
+        return FocusableActionDetector(
+          focusNode: _scope,
+          onFocusChange: _onFocusChanged,
+          shortcuts: open || pending
+              ? {
+                  LogicalKeySet(LogicalKeyboardKey.escape):
+                      const DismissIntent(),
+                  if (open && !pending)
                     LogicalKeySet(LogicalKeyboardKey.arrowDown):
                         const NavigateSuggestionIntent(1),
+                  if (open && !pending)
                     LogicalKeySet(LogicalKeyboardKey.arrowUp):
                         const NavigateSuggestionIntent(-1),
-                    if (widget.suggestions.isNotEmpty &&
-                        _selectedIndex.value != -1)
-                      LogicalKeySet(LogicalKeyboardKey.tab):
-                          const AcceptSuggestionIntent(),
-                  }
-                : null,
-            actions: _popoverController.hasOpenPopover
-                ? {
-                    DismissIntent: CallbackAction<DismissIntent>(
-                      onInvoke: (_) {
-                        _popoverController.close();
-                        return null;
-                      },
-                    ),
-                    NavigateSuggestionIntent:
-                        CallbackAction<NavigateSuggestionIntent>(
-                      onInvoke: (intent) {
-                        final direction = intent.direction;
-                        final selectedIndex = _selectedIndex.value;
-                        final suggestions = _suggestions.value;
-                        if (suggestions.isEmpty) {
+                  if (open &&
+                      !pending &&
+                      widget.suggestions.isNotEmpty &&
+                      _selectedIndex.value != -1)
+                    LogicalKeySet(LogicalKeyboardKey.tab):
+                        const AcceptSuggestionIntent(),
+                }
+              : null,
+          actions: open || pending
+              ? {
+                  DismissIntent: CallbackAction<DismissIntent>(
+                    onInvoke: (_) {
+                      session?.clear();
+                      _popoverController.close();
+                      return null;
+                    },
+                  ),
+                  NavigateSuggestionIntent:
+                      CallbackAction<NavigateSuggestionIntent>(
+                        onInvoke: (intent) {
+                          final direction = intent.direction;
+                          final selectedIndex = _selectedIndex.value;
+                          final suggestions = _suggestions.value;
+                          if (suggestions.isEmpty) {
+                            return;
+                          }
+                          final newSelectedIndex =
+                              (selectedIndex + direction) % suggestions.length;
+                          _selectedIndex.value = newSelectedIndex < 0
+                              ? suggestions.length - 1
+                              : newSelectedIndex;
                           return;
-                        }
-                        final newSelectedIndex =
-                            (selectedIndex + direction) % suggestions.length;
-                        _selectedIndex.value = newSelectedIndex < 0
-                            ? suggestions.length - 1
-                            : newSelectedIndex;
-                        return;
-                      },
-                    ),
-                    AcceptSuggestionIntent:
-                        CallbackAction<AcceptSuggestionIntent>(
-                      onInvoke: (intent) {
-                        _handleProceed();
-                        return;
-                      },
-                    ),
-                  }
-                : null,
-            child: widget.child,
-          );
-        });
+                        },
+                      ),
+                  AcceptSuggestionIntent:
+                      CallbackAction<AcceptSuggestionIntent>(
+                        onInvoke: (intent) {
+                          _handleProceed();
+                          return;
+                        },
+                      ),
+                }
+              : null,
+          child: widget.child,
+        );
+      },
+    );
   }
 }
 

@@ -2295,15 +2295,15 @@ class SheetOverlayHandler extends OverlayHandler {
       transformBackdrop: false,
       useSafeArea: true,
       key: key,
-      modal: modal,
+      // The raw drawer uses modal to block its backdrop. Sheet appearance
+      // and dismissal are controlled independently from hit testing.
+      modal: consumeOutsideTaps,
       useRootDrawerOverlay: rootOverlay,
       barrierDismissible: barrierDismissable,
       builder: (context, extraSize, size, padding, stackIndex) {
         final theme = Theme.of(context);
-        return MultiModel(
-          data: const [
-            Model(#shadcn_flutter_sheet_overlay, true),
-          ],
+        final sheet = MultiModel(
+          data: const [Model(#shadcn_flutter_sheet_overlay, true)],
           child: SheetWrapper(
             position: this.position,
             gapAfterDragger: 8 * theme.scaling,
@@ -2312,12 +2312,22 @@ class SheetOverlayHandler extends OverlayHandler {
             size: size,
             draggable: barrierDismissable,
             padding: padding,
-            barrierColor: barrierColor,
+            barrierColor: modal
+                ? overlayBarrier?.barrierColor ?? barrierColor
+                : const Color(0x00000000),
             stackIndex: stackIndex,
-            child: Builder(builder: (context) {
-              return builder(context);
-            }),
+            child: Builder(
+              builder: (context) {
+                return builder(context);
+              },
+            ),
           ),
+        );
+        if (consumeOutsideTaps || !barrierDismissable) return sheet;
+        return TapRegion(
+          groupId: regionGroupId,
+          onTapOutside: (_) => closeDrawer(context),
+          child: sheet,
         );
       },
       position: this.position,

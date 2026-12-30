@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 /// Theme configuration for hover card behavior and appearance.
@@ -230,7 +232,24 @@ class HoverCard extends StatefulWidget implements Styleable<HoverCardTheme> {
 class _HoverCardState extends State<HoverCard> {
   late PopoverController _controller;
 
-  int _hoverCount = 0;
+  Timer? _timer;
+  Popover? _owned;
+
+  void _leave(Duration debounce) {
+    _timer?.cancel();
+    final active = _owned;
+    if (active == null) return;
+    _timer = Timer(debounce, () {
+      if (mounted && identical(active, _owned)) active.close();
+    });
+  }
+
+  void _release(PopoverController? external) {
+    _timer?.cancel();
+    _owned?.remove();
+    _owned = null;
+    if (external == null) _controller.dispose();
+  }
 
   @override
   void initState() {
@@ -242,15 +261,14 @@ class _HoverCardState extends State<HoverCard> {
   void didUpdateWidget(covariant HoverCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.controller != oldWidget.controller) {
+      _release(oldWidget.controller);
       _controller = widget.controller ?? PopoverController();
     }
   }
 
   @override
   void dispose() {
-    // use this instead of dispose()
-    // because controlled might not be ours
-    _controller.disposePopovers();
+    _release(widget.controller);
     super.dispose();
   }
 
@@ -285,66 +303,66 @@ class _HoverCardState extends State<HoverCard> {
     return MouseRegion(
       hitTestBehavior: behavior,
       onEnter: (_) {
-        int count = ++_hoverCount;
-        Future.delayed(wait, () {
-          if (count == _hoverCount &&
-              !_controller.hasOpenPopover &&
-              context.mounted) {
-            _showPopover(context,
-                alignment: popoverAlignment,
-                anchorAlignment: anchorAlignment,
-                offset: popoverOffset,
-                debounce: debounce);
-          }
-        });
-      },
-      onExit: (_) {
-        int count = ++_hoverCount;
-        Future.delayed(debounce, () {
-          if (count == _hoverCount) {
-            _controller.close();
-          }
-        });
-      },
-      child: GestureDetector(
-        onLongPress: () {
-          // open popover on long press
-          _showPopover(context,
+        _timer?.cancel();
+        _timer = Timer(wait, () {
+          if (context.mounted && !_controller.hasOpenPopover) {
+            _showPopover(
+              context,
               alignment: popoverAlignment,
               anchorAlignment: anchorAlignment,
               offset: popoverOffset,
-              debounce: debounce);
+              debounce: debounce,
+            );
+          }
+        });
+      },
+      onExit: (_) => _leave(debounce),
+      child: GestureDetector(
+        onLongPress: () {
+          // open popover on long press
+          _showPopover(
+            context,
+            alignment: popoverAlignment,
+            anchorAlignment: anchorAlignment,
+            offset: popoverOffset,
+            debounce: debounce,
+          );
         },
         child: widget.child,
       ),
     );
   }
 
-  void _showPopover(BuildContext context,
-      {required AlignmentGeometry alignment,
-      AlignmentGeometry? anchorAlignment,
-      required Offset offset,
-      required Duration debounce}) {
+  void _showPopover(
+    BuildContext context, {
+    required AlignmentGeometry alignment,
+    AlignmentGeometry? anchorAlignment,
+    required Offset offset,
+    required Duration debounce,
+  }) {
     OverlayHandler? handler = widget.handler;
     if (handler == null) {
       final overlayManager = OverlayManager.of(context);
-      handler =
-          OverlayManagerAsTooltipOverlayHandler(overlayManager: overlayManager);
+      handler = OverlayManagerAsTooltipOverlayHandler(
+        overlayManager: overlayManager,
+      );
     }
+    _timer?.cancel();
+    final key = GlobalKey<OverlayHandlerStateMixin>();
     _controller.show(
+      key: key,
+      modal: false,
+      consumeOutsideTaps: false,
+      dismissBackdropFocus: false,
       context: context,
       builder: (context) {
+        if (!mounted) return const SizedBox.shrink();
         return MouseRegion(
           onEnter: (_) {
-            _hoverCount++;
+            if (_owned?.key == key) _timer?.cancel();
           },
           onExit: (_) {
-            int count = ++_hoverCount;
-            Future.delayed(debounce, () {
-              if (count == _hoverCount) {
-                _controller.close();
-              }
-            });
+            if (_owned?.key == key) _leave(debounce);
           },
           child: widget.hoverBuilder(context),
         );
@@ -354,5 +372,6 @@ class _HoverCardState extends State<HoverCard> {
       offset: offset,
       handler: handler,
     );
+    _owned = _controller.openPopovers.where((p) => p.key == key).firstOrNull;
   }
 }

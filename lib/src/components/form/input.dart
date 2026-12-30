@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart' show Clipboard, LogicalKeyboardKey;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'suggestion_session.dart';
+
 /// Position where an input feature is displayed.
 ///
 /// Determines whether an input feature (icon, button, widget) appears on
@@ -543,51 +545,42 @@ class InputAutoCompleteFeature extends InputFeature {
 
 class _AutoCompleteFeatureState
     extends InputFeatureState<InputAutoCompleteFeature> {
-  final GlobalKey _key = GlobalKey();
-  final ValueNotifier<FutureOr<Iterable<String>>?> _suggestions =
-      ValueNotifier(null);
+  final _session = SuggestionSession();
 
   @override
   void onTextChanged(String text) {
-    _suggestions.value = feature.querySuggestions(text);
+    if (_session.accepting) return;
+    final source = controller;
+    _session.query(
+      () => feature.querySuggestions(text),
+      () => attached && identical(source, controller) && source.text == text,
+    );
+  }
+
+  @override
+  void dispose() {
+    _session.dispose();
+    super.dispose();
   }
 
   @override
   Widget wrap(Widget child) {
-    return ListenableBuilder(
-      listenable: _suggestions,
-      builder: (context, child) {
-        var suggestions = _suggestions.value;
-        if (suggestions is Future<Iterable<String>>) {
-          return FutureBuilder(
-            future: suggestions,
-            builder: (context, snapshot) {
-              return AutoComplete(
-                key: _key,
-                suggestions:
-                    snapshot.hasData ? snapshot.requireData.toList() : const [],
-                popoverConstraints: feature.popoverConstraints,
-                popoverWidthConstraint: feature.popoverWidthConstraint,
-                popoverAnchorAlignment: feature.popoverAnchorAlignment,
-                popoverAlignment: feature.popoverAlignment,
-                mode: feature.mode,
-                child: child!,
-              );
-            },
-          );
-        }
-        return AutoComplete(
-          key: _key,
-          suggestions: suggestions == null ? const [] : suggestions.toList(),
+    return Data<SuggestionSession>.inherit(
+      data: _session,
+      child: ValueListenableBuilder<List<String>>(
+        valueListenable: _session,
+        builder: (context, suggestions, child) => AutoComplete(
+          key: _session.key,
+          suggestions: suggestions,
           popoverConstraints: feature.popoverConstraints,
           popoverWidthConstraint: feature.popoverWidthConstraint,
           popoverAnchorAlignment: feature.popoverAnchorAlignment,
           popoverAlignment: feature.popoverAlignment,
           mode: feature.mode,
           child: child!,
-        );
-      },
-      child: child,
+        ),
+        child: child,
+      ),
     );
   }
 }

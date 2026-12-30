@@ -52,19 +52,14 @@ class PopoverOverlayHandler extends OverlayHandler {
     final data = Data.capture(from: context, to: overlay.context);
 
     final anchored = position == null;
-    Size? anchorSize;
-    if (position == null) {
-      RenderBox renderBox = context.findRenderObject() as RenderBox;
-      Offset pos = renderBox.localToGlobal(Offset.zero);
-      anchorSize ??= renderBox.size;
-      position = Offset(
-        pos.dx +
-            anchorSize.width / 2 +
-            anchorSize.width / 2 * resolvedAnchorAlignment.x,
-        pos.dy +
-            anchorSize.height / 2 +
-            anchorSize.height / 2 * resolvedAnchorAlignment.y,
-      );
+    final anchorSize = layerLink?.leaderSize ?? anchorBoxSize(context);
+    if (position == null && anchorSize != null) {
+      final box = context.findRenderObject();
+      if (box is RenderBox && box.hasSize) {
+        position = box.localToGlobal(
+          resolvedAnchorAlignment.alongSize(anchorSize),
+        );
+      }
     }
     final OverlayPopoverEntry<T> popoverEntry = OverlayPopoverEntry();
     final isClosed = ValueNotifier(false);
@@ -126,12 +121,12 @@ class PopoverOverlayHandler extends OverlayHandler {
                           layerLink: layerLink,
                           key: key,
                           anchorContext: context,
-                          position: position!,
+                          position: position,
                           alignment: resolvedAlignment,
                           themes: themes,
-                          builder: builder,
+                          builder: withPopoverBarrier(
+                              builder, modal, overlayBarrier),
                           anchorSize: anchorSize,
-                          // anchorAlignment: anchorAlignment ?? alignment * -1,
                           anchorAlignment: resolvedAnchorAlignment,
                           widthConstraint: widthConstraint,
                           heightConstraint: heightConstraint,
@@ -139,7 +134,7 @@ class PopoverOverlayHandler extends OverlayHandler {
                           offset: offset,
                           transitionAlignment: transitionAlignment,
                           margin: margin,
-                          follow: anchored && follow,
+                          follow: (anchored || layerLink != null) && follow,
                           consumeOutsideTaps: !modal && consumeOutsideTaps,
                           onTickFollow: onTickFollow,
                           allowInvertHorizontal: allowInvertHorizontal,
@@ -338,6 +333,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
   late bool _allowInvertHorizontal;
   late bool _allowInvertVertical;
   bool _trackingScheduled = false;
+  bool _linkMeasured = false;
   late LayerLink? _layerLink;
 
   @override
@@ -369,6 +365,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
     _allowInvertHorizontal = widget.allowInvertHorizontal;
     _allowInvertVertical = widget.allowInvertVertical;
     _layerLink = widget.layerLink;
+    _linkMeasured = false;
   }
 
   @override
@@ -428,6 +425,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
     }
     if (oldWidget.layerLink != widget.layerLink) {
       _layerLink = widget.layerLink;
+      _linkMeasured = false;
     }
     if (oldWidget.anchorContext != widget.anchorContext) {
       _anchorContext = widget.anchorContext;
@@ -487,7 +485,10 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
   /// A linked overlay does not require manual anchor tracking.
   set layerLink(LayerLink? value) {
     if (_layerLink != value) {
-      setState(() => _layerLink = value);
+      setState(() {
+        _layerLink = value;
+        _linkMeasured = false;
+      });
     }
   }
 
@@ -601,24 +602,49 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
         return;
       }
       _trackAnchor();
-      if (link != null || !_follow) return;
-      final renderBox = anchorContext.findRenderObject();
-      if (renderBox is! RenderBox || !renderBox.attached || !renderBox.hasSize) {
-        return;
+      final alignment = _anchorAlignment.optionallyResolve(context);
+      final Size size;
+      final Offset newPos;
+      if (link != null) {
+        if (!_follow && _linkMeasured) return;
+        final leader = link.leader!;
+        final measured = link.leaderSize;
+        if (measured == null || !leader.attached) return;
+        size = measured;
+        // Resolve the leader in logical coordinates. Applying a second
+        // follower transform after PopoverLayout would undo edge inversion.
+        final chain = <ContainerLayer>[];
+        ContainerLayer? layer = leader;
+        while (layer != null && layer.parent != null) {
+          chain.add(layer);
+          layer = layer.parent;
+        }
+        final transform = Matrix4.identity();
+        for (var i = chain.length - 1; i >= 0; i--) {
+          chain[i].applyTransform(i == 0 ? null : chain[i - 1], transform);
+        }
+        final global = MatrixUtils.transformPoint(
+          transform,
+          alignment.alongSize(size),
+        );
+        final overlay = context.findRenderObject();
+        if (overlay is! RenderBox || !overlay.hasSize) return;
+        newPos = overlay.globalToLocal(global);
+        if (!newPos.isFinite) return;
+        _linkMeasured = true;
+      } else {
+        if (!_follow) return;
+        final box = anchorContext.findRenderObject();
+        if (box is! RenderBox || !box.attached || !box.hasSize) return;
+        size = box.size;
+        newPos = box.localToGlobal(alignment.alongSize(size));
       }
-      Offset pos = renderBox.localToGlobal(Offset.zero);
-      Size size = renderBox.size;
-      var anchorAlignment = _anchorAlignment.optionallyResolve(context);
-      Offset newPos = Offset(
-        pos.dx + size.width / 2 + size.width / 2 * anchorAlignment.x,
-        pos.dy + size.height / 2 + size.height / 2 * anchorAlignment.y,
-      );
       if (_position != newPos || _anchorSize != size) {
         setState(() {
           _anchorSize = size;
           _position = newPos;
         });
-        widget.onTickFollow?.call(this);
+        if (_follow) widget.onTickFollow?.call(this);
       }
     });
   }
@@ -648,11 +674,10 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
               final theme = Theme.of(context);
               final scaling = theme.scaling;
               final densityGap = theme.density.baseGap * scaling;
-              final link = _layerLink;
               return PopoverLayout(
                 alignment: _alignment.optionallyResolve(context),
                 position: _position,
-                anchorSize: link?.leaderSize ?? _anchorSize,
+                anchorSize: _anchorSize,
                 anchorAlignment: _anchorAlignment.optionallyResolve(context),
                 widthConstraint: _widthConstraint,
                 heightConstraint: _heightConstraint,
@@ -664,16 +689,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
                     .optionallyResolve(context),
                 allowInvertVertical: _allowInvertVertical,
                 allowInvertHorizontal: _allowInvertHorizontal,
-                child: link == null
-                    ? child!
-                    : CompositedTransformFollower(
-                        link: link,
-                        showWhenUnlinked: false,
-                        targetAnchor: _anchorAlignment.optionallyResolve(context),
-                        followerAnchor: _alignment.optionallyResolve(context),
-                        offset: _offset ?? Offset.zero,
-                        child: child,
-                      ),
+                child: child!,
               );
             },
             child: FadeTransition(
@@ -1639,15 +1655,15 @@ class PopoverLayoutRender extends RenderShiftedBox {
     double maxWidth = constraints.maxWidth;
     double minHeight = 0;
     double maxHeight = constraints.maxHeight;
-    if (_widthConstraint == PopoverConstraint.anchorFixedSize) {
-      assert(_anchorSize != null, 'anchorSize must not be null');
+    if (_anchorSize != null &&
+        _widthConstraint == PopoverConstraint.anchorFixedSize) {
       minWidth = _anchorSize!.width;
       maxWidth = _anchorSize!.width;
-    } else if (_widthConstraint == PopoverConstraint.anchorMinSize) {
-      assert(_anchorSize != null, 'anchorSize must not be null');
+    } else if (_anchorSize != null &&
+        _widthConstraint == PopoverConstraint.anchorMinSize) {
       minWidth = _anchorSize!.width;
-    } else if (_widthConstraint == PopoverConstraint.anchorMaxSize) {
-      assert(_anchorSize != null, 'anchorSize must not be null');
+    } else if (_anchorSize != null &&
+        _widthConstraint == PopoverConstraint.anchorMaxSize) {
       maxWidth = _anchorSize!.width;
     } else if (_widthConstraint == PopoverConstraint.intrinsic) {
       double intrinsicWidth = child!.getMaxIntrinsicWidth(double.infinity);
@@ -1655,15 +1671,15 @@ class PopoverLayoutRender extends RenderShiftedBox {
         maxWidth = max(minWidth, intrinsicWidth);
       }
     }
-    if (_heightConstraint == PopoverConstraint.anchorFixedSize) {
-      assert(_anchorSize != null, 'anchorSize must not be null');
+    if (_anchorSize != null &&
+        _heightConstraint == PopoverConstraint.anchorFixedSize) {
       minHeight = _anchorSize!.height;
       maxHeight = _anchorSize!.height;
-    } else if (_heightConstraint == PopoverConstraint.anchorMinSize) {
-      assert(_anchorSize != null, 'anchorSize must not be null');
+    } else if (_anchorSize != null &&
+        _heightConstraint == PopoverConstraint.anchorMinSize) {
       minHeight = _anchorSize!.height;
-    } else if (_heightConstraint == PopoverConstraint.anchorMaxSize) {
-      assert(_anchorSize != null, 'anchorSize must not be null');
+    } else if (_anchorSize != null &&
+        _heightConstraint == PopoverConstraint.anchorMaxSize) {
       maxHeight = _anchorSize!.height;
     } else if (_heightConstraint == PopoverConstraint.intrinsic) {
       double intrinsicHeight = child!.getMaxIntrinsicHeight(double.infinity);
@@ -1672,10 +1688,10 @@ class PopoverLayoutRender extends RenderShiftedBox {
       }
     }
     return BoxConstraints(
-      minWidth: minWidth,
-      maxWidth: maxWidth,
-      minHeight: minHeight,
-      maxHeight: maxHeight,
+      minWidth: min(minWidth, constraints.maxWidth),
+      maxWidth: min(maxWidth, constraints.maxWidth),
+      minHeight: min(minHeight, constraints.maxHeight),
+      maxHeight: min(maxHeight, constraints.maxHeight),
     );
   }
 
@@ -1697,10 +1713,12 @@ class PopoverLayoutRender extends RenderShiftedBox {
     double y = position.dy -
         childSize.height / 2 -
         (childSize.height / 2 * _alignment.y);
-    double left = x - _margin.left;
-    double top = y - _margin.top;
-    double right = x + childSize.width + _margin.right;
-    double bottom = y + childSize.height + _margin.bottom;
+    // Account for the requested gap before testing the viewport. When the
+    // popup flips, its gap flips with it and is clamped with the popup.
+    double left = x + offsetX - _margin.left;
+    double top = y + offsetY - _margin.top;
+    double right = x + offsetX + childSize.width + _margin.right;
+    double bottom = y + offsetY + childSize.height + _margin.bottom;
     if ((left < 0 || right > size.width) && _allowInvertHorizontal) {
       x = position.dx -
           childSize.width / 2 -
@@ -1708,9 +1726,9 @@ class PopoverLayoutRender extends RenderShiftedBox {
       if (_anchorSize != null) {
         x -= _anchorSize!.width * _anchorAlignment.x;
       }
-      left = x - _margin.left;
-      right = x + childSize.width + _margin.right;
       offsetX *= -1;
+      left = x + offsetX - _margin.left;
+      right = x + offsetX + childSize.width + _margin.right;
       _invertX = true;
     } else {
       _invertX = false;
@@ -1722,9 +1740,9 @@ class PopoverLayoutRender extends RenderShiftedBox {
       if (_anchorSize != null) {
         y -= _anchorSize!.height * _anchorAlignment.y;
       }
-      top = y - _margin.top;
-      bottom = y + childSize.height + _margin.bottom;
       offsetY *= -1;
+      top = y + offsetY - _margin.top;
+      bottom = y + offsetY + childSize.height + _margin.bottom;
       _invertY = true;
     } else {
       _invertY = false;

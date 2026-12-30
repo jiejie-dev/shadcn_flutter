@@ -934,7 +934,13 @@ class _SliderState extends State<Slider>
     // A tap or clamped step can acknowledge a pending correction. Commit it
     // now so the post-frame replacement cannot send a second end event.
     if (!superseded && (value != before || corrected != null)) {
-      _clearCorrection();
+      // The adapter writes the controller synchronously before notifying the
+      // caller. Its listener publishes that edit once, including a subsequent
+      // write from the callback. Internal or unchanged models have no such event.
+      if (widget._managed &&
+          (_correctionModel == null || controller?.value == value)) {
+        _publishEdit(value);
+      }
       widget.onChanged?.call(value);
     }
     if (!mounted || _gesture != epoch) return;
@@ -1029,7 +1035,6 @@ class _SliderState extends State<Slider>
   void _finish(SliderValue value) {
     final committed = widget._controller?.value ?? value;
     _terminalValue = committed;
-    _clearCorrection();
     // A plain Slider only proposes changes. Its parent confirms them by
     // rebuilding with a new value, and may reject or transform them.
     if (!widget._managed) {
@@ -1038,9 +1043,9 @@ class _SliderState extends State<Slider>
     }
     // An end handler may synchronously call submitForm before the next build.
     final effective = _external(_normalize(committed));
-    _publishEdit(effective);
-    _watchModel();
-    widget.onChangeEnd?.call(_corrected ?? committed);
+    if (formValue != effective) _publishEdit(effective);
+    if (widget._controller != _correctionModel) _watchModel();
+    widget.onChangeEnd?.call(_corrected ?? effective);
   }
 
   @override
@@ -1170,6 +1175,7 @@ class _SliderState extends State<Slider>
                             final value = _external(next);
                             if (value != _external(_currentValue)) {
                               _preview = value;
+                              if (widget._managed) _publishEdit(value);
                               widget.onChanged?.call(value);
                             }
                             setState(() => _currentValue = next);
