@@ -2326,7 +2326,17 @@ class SheetOverlayHandler extends OverlayHandler {
         if (consumeOutsideTaps || !barrierDismissable) return sheet;
         return TapRegion(
           groupId: regionGroupId,
-          onTapOutside: (_) => closeDrawer(context),
+          onTapOutside: (_) {
+            // Every mounted TapRegion receives the same pointer event. Only
+            // the front drawer may dismiss, including during its exit.
+            final entry = Data.maybeFind<_MountedOverlayEntryData>(
+              context,
+            )?.state;
+            if (entry != null &&
+                entry.widget.stackIndex == entry.widget.totalStack - 1) {
+              entry.close();
+            }
+          },
           child: sheet,
         );
       },

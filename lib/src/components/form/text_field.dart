@@ -2703,6 +2703,7 @@ class TextFieldState extends State<TextField>
     final editor = editableTextKey.currentState;
     if (editor == null || editor.widget.readOnly || !widget.enabled) return;
     final value = effectiveController.value;
+    if (value.isComposingRangeValid && !value.composing.isCollapsed) return;
     final selection = value.selection.isValid
         ? value.selection
         : TextSelection.collapsed(offset: value.text.length);

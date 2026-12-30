@@ -546,11 +546,35 @@ class InputAutoCompleteFeature extends InputFeature {
 class _AutoCompleteFeatureState
     extends InputFeatureState<InputAutoCompleteFeature> {
   final _session = SuggestionSession();
+  TextEditingController? _source;
+  late TextEditingValue _previous;
+
+  bool _composing(TextEditingValue value) =>
+      value.isComposingRangeValid && !value.composing.isCollapsed;
+
+  void _observeEditing() {
+    final value = _source!.value;
+    final previous = _previous;
+    _previous = value;
+    if (_session.accepting) return;
+    if (value.text != previous.text || _composing(value)) {
+      _session.clear();
+    } else if (_composing(previous) && _session.key.currentContext != null) {
+      // EditableText does not dispatch onChanged when composition ends with
+      // unchanged text. A focus loss also clears composition without a commit.
+      final editor = context.widget;
+      if (editor is EditableText && editor.focusNode.hasFocus) {
+        onTextChanged(value.text);
+      }
+    }
+  }
 
   @override
   void onTextChanged(String text) {
-    if (_session.accepting) return;
     final source = controller;
+    if (_session.accepting || source.text != text || _composing(source.value)) {
+      return;
+    }
     _session.query(
       () => feature.querySuggestions(text),
       () => attached && identical(source, controller) && source.text == text,
@@ -559,12 +583,21 @@ class _AutoCompleteFeatureState
 
   @override
   void dispose() {
+    _source?.removeListener(_observeEditing);
     _session.dispose();
     super.dispose();
   }
 
   @override
   Widget wrap(Widget child) {
+    final current = controller;
+    if (!identical(_source, current)) {
+      _source?.removeListener(_observeEditing);
+      _session.clear();
+      _source = current;
+      _previous = current.value;
+      current.addListener(_observeEditing);
+    }
     return Data<SuggestionSession>.inherit(
       data: _session,
       child: ValueListenableBuilder<List<String>>(
