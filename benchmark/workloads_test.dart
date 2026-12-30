@@ -8,6 +8,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import 'anchor_workload.dart';
 import 'sample_series.dart';
+import 'scroll_path.dart';
 
 class _Field extends StatefulWidget {
   const _Field();
@@ -304,12 +305,23 @@ void main() {
           ),
         );
         await t.pumpWidget(table(48));
+        final viewport = t.view.physicalSize.height / t.view.devicePixelRatio;
+        final tablePath = [scroll.position.copyWith()];
         await measure('table_resize_scroll', () async {
           await t.pumpWidget(table(72));
           scroll.jumpTo(400);
           await t.pump();
+          tablePath.add(scroll.position.copyWith());
           await t.pumpWidget(table(48));
         });
+        verifyScrollPath(
+          tablePath,
+          viewport: viewport,
+          expected: const [
+            (offset: 0, length: 960),
+            (offset: 400, length: 1440),
+          ],
+        );
         expect(
           t
               .renderObject<RenderTableLayout>(find.byType(RawTableLayout))
@@ -320,6 +332,7 @@ void main() {
         scroll.dispose();
 
         final list = ScrollController();
+        final listPath = <ScrollMetrics>[];
         int built = 0;
         await measure('list_10000', () async {
           await t.pumpWidget(
@@ -339,11 +352,22 @@ void main() {
               ),
             ),
           );
+          listPath.add(list.position.copyWith());
           for (int i = 1; i <= 5; i++) {
             list.jumpTo(i * 4800);
             await t.pump();
+            listPath.add(list.position.copyWith());
           }
         });
+        verifyScrollPath(
+          listPath,
+          viewport: viewport,
+          expected: [
+            for (int row = 0; row <= 500; row += 100)
+              (offset: row * 48.0, length: 480000.0),
+          ],
+        );
+        expect(find.text('row 500').hitTestable(), findsOneWidget);
         expect(built, inInclusiveRange(60, 300));
         await clear();
         list.dispose();
