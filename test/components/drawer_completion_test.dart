@@ -232,7 +232,7 @@ void main() {
         if (mode == 'host' || mode == 'beforeMount' || mode == 'closing') {
           await t.pumpWidget(const SizedBox());
           await t.pumpAndSettle();
-          expect(results, [null]);
+          expect(results, [mode == 'closing' ? 'saved' : null]);
         } else if (mode == 'remove') {
           handle.remove();
           handle.remove();
@@ -240,7 +240,7 @@ void main() {
         handle.dispose();
         handle.remove();
         await t.pumpAndSettle();
-        expect(results, [withResult ? 'saved' : null]);
+        expect(results, [withResult || mode == 'closing' ? 'saved' : null]);
         expect(closed, withResult || mode == 'closing' ? 2 : 0);
         expect(exits, 1);
         expect(find.text('panel'), findsNothing);

@@ -905,24 +905,35 @@ class _SliderState extends State<Slider>
     return (position - start).abs() < (position - end).abs();
   }
 
-  void _select(SliderValue next) {
+  void _select(SliderValue next, {SliderValue Function()? stepFromCurrent}) {
     if (!enabled || _dragging) return;
     final controller = widget._controller;
-    final before = _liveValue ?? _external(_currentValue);
-    final value = _external(next);
+    final pending = _corrected;
+    final before = pending ?? controller?.value ?? _external(_currentValue);
+    var value = _external(next);
     final epoch = ++_gesture;
     var superseded = false;
-    void markWrite() => superseded = true;
-    controller?.addListener(markWrite);
-    try {
-      widget.onChangeStart?.call(value);
-    } finally {
-      controller?.removeListener(markWrite);
+    final onStart = widget.onChangeStart;
+    if (onStart != null) {
+      void markWrite() => superseded = true;
+      controller?.addListener(markWrite);
+      try {
+        onStart(value);
+      } finally {
+        controller?.removeListener(markWrite);
+      }
+      if (!mounted || _gesture != epoch) return;
     }
-    if (!mounted || _gesture != epoch) return;
+    // onChangeStart may have synchronously submitted a correction. Apply
+    // relative input to that value. A stale absolute proposal must yield.
+    final corrected = onStart == null ? pending : _corrected;
+    if (!superseded && corrected != null && corrected != before) {
+      _currentValue = _normalize(corrected);
+      value = stepFromCurrent == null ? corrected : _external(stepFromCurrent());
+    }
     // A tap or clamped step can acknowledge a pending correction. Commit it
     // now so the post-frame replacement cannot send a second end event.
-    if (!superseded && (value != before || _corrected != null)) {
+    if (!superseded && (value != before || corrected != null)) {
       _clearCorrection();
       widget.onChanged?.call(value);
     }
@@ -970,8 +981,20 @@ class _SliderState extends State<Slider>
   void _cancelDrag({bool defer = false, bool external = false}) {
     if (!_dragging) return;
     final origin = _dragOrigin!;
+    final preview = _preview ?? _external(_currentValue);
     _releaseDrag();
     _watchModel();
+    void cancel(SliderValue rollback, SliderValue live) {
+      if (widget._managed) {
+        // The adapter writes its internal model before notifying the caller,
+        // but the supplier would otherwise only see it on the next rebuild.
+        final owner = context.findAncestorWidgetOfExactType<ControlledSlider>();
+        final effective = owner?.restoreOnCancel == false ? live : rollback;
+        _currentValue = _normalize(effective);
+        _publishEdit(_external(_currentValue));
+      }
+      widget.onChangeCancel?.call(rollback);
+    }
     if (defer) {
       final epoch = _gesture;
       final snapshot = widget;
@@ -980,11 +1003,12 @@ class _SliderState extends State<Slider>
         final current = widget._controller?.value ?? widget.value;
         final changed = external || current != snapshot.value;
         _terminalValue = current;
-        widget.onChangeCancel?.call(changed ? current : origin);
+        cancel(changed ? current : origin, current);
       });
     } else {
-      _terminalValue = widget._controller?.value ?? _external(_currentValue);
-      widget.onChangeCancel?.call(origin);
+      final live = widget._controller?.value ?? preview;
+      _terminalValue = live;
+      cancel(origin, live);
     }
     _scheduleExternalSync();
     WidgetsBinding.instance.ensureVisualUpdate();
@@ -1352,11 +1376,14 @@ class _SliderState extends State<Slider>
       if (!mounted || !enabled || _dragging) return;
       final model = _liveValue;
       if (model != null) _currentValue = _normalize(model);
-      final position = _snap(start ? _currentValue.start : _currentValue.end);
       final delta = increase
           ? (widget.increaseStep ?? step)
           : -(widget.decreaseStep ?? step);
-      _select(_move(position + delta, start));
+      SliderValue advance() {
+        final position = _snap(start ? _currentValue.start : _currentValue.end);
+        return _move(position + delta, start);
+      }
+      _select(advance(), stepFromCurrent: advance);
     }
 
     void onIncrease() => adjust(true);

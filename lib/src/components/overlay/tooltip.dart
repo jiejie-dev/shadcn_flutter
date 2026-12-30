@@ -2,6 +2,8 @@ import 'package:shadcn_flutter/src/components/control/hover.dart';
 
 import '../../../shadcn_flutter.dart';
 
+import 'popover_barrier.dart';
+
 /// Theme data for customizing [TooltipContainer] widget appearance.
 ///
 /// This class defines the visual properties that can be applied to
@@ -302,6 +304,7 @@ class _TooltipState extends State<Tooltip> {
           _controller.show(
             context: context,
             modal: false,
+            consumeOutsideTaps: false,
             builder: (context) {
               return widget.tooltip(context);
             },
@@ -394,6 +397,7 @@ class _InstantTooltipState extends State<InstantTooltip> {
         _controller.show(
           context: context,
           modal: false,
+          consumeOutsideTaps: false,
           builder: widget.tooltipBuilder,
           alignment: widget.tooltipAlignment,
           anchorAlignment: widget.tooltipAnchorAlignment,
@@ -474,6 +478,7 @@ class OverlayManagerAsTooltipOverlayHandler extends OverlayHandler {
       key: key,
       rootOverlay: rootOverlay,
       modal: modal,
+      barrierDismissable: barrierDismissable,
       clipBehavior: clipBehavior,
       regionGroupId: regionGroupId,
       offset: offset,
@@ -556,6 +561,11 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
       return popoverEntry.animationFuture;
     }
 
+    final barrierEntry = createPopoverBarrier(
+      modal: modal,
+      consumeOutsideTaps: consumeOutsideTaps,
+      dismiss: barrierDismissable ? () => close() : null,
+    );
     overlayEntry = OverlayEntry(
       // An opaque route may cover this entry without dismissing it.
       maintainState: true,
@@ -592,9 +602,10 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
                         final theme = Theme.of(innerContext);
                         var popoverAnchor = PopoverOverlayWidget(
                           animation: animation,
-                          onTapOutside: () {
-                            if (!modal) close();
-                          },
+                          onTapOutside: !modal && barrierDismissable
+                              ? () => close()
+                              : null,
+                          layerLink: layerLink,
                           key: key,
                           anchorContext: context,
                           position: position,
@@ -613,7 +624,7 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
                                   theme.scaling *
                                   3),
                           follow: false,
-                          consumeOutsideTaps: consumeOutsideTaps,
+                          consumeOutsideTaps: !modal && consumeOutsideTaps,
                           allowInvertHorizontal: allowInvertHorizontal,
                           allowInvertVertical: allowInvertVertical,
                           data: data,
@@ -628,7 +639,8 @@ class FixedTooltipOverlayHandler extends OverlayHandler {
         );
       },
     );
-    popoverEntry.initialize(overlayEntry);
+    popoverEntry.initialize(overlayEntry, barrierEntry);
+    if (barrierEntry != null) overlay.insert(barrierEntry);
     overlay.insert(overlayEntry);
     // The host may disappear before the entry is mounted even once.
     WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -2686,17 +2686,7 @@ class TextFieldState extends State<TextField>
             context: context,
             defaultAction: CallbackAction<AutoCompleteIntent>(
               onInvoke: (intent) {
-                switch (intent.mode) {
-                  case AutoCompleteMode.append:
-                    _appendText(intent.suggestion);
-                    break;
-                  case AutoCompleteMode.replaceWord:
-                    _replaceCurrentWord(intent.suggestion);
-                    break;
-                  case AutoCompleteMode.replaceAll:
-                    _setText(intent.suggestion);
-                    break;
-                }
+                _acceptSuggestion(intent);
                 return;
               },
             ),
@@ -2709,6 +2699,31 @@ class TextFieldState extends State<TextField>
         ));
   }
 
+  void _acceptSuggestion(AutoCompleteIntent intent) {
+    final editor = editableTextKey.currentState;
+    if (editor == null || editor.widget.readOnly || !widget.enabled) return;
+    final value = effectiveController.value;
+    final selection = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    final text = intent.suggestion;
+    TextEditingValue replace(int start, int end) => TextEditingValue(
+      text: value.text.replaceRange(start, end, text),
+      selection: TextSelection.collapsed(offset: start + text.length),
+    );
+    final next = switch (intent.mode) {
+      AutoCompleteMode.append =>
+        replace(selection.extentOffset, selection.extentOffset),
+      AutoCompleteMode.replaceAll => replace(0, value.text.length),
+      AutoCompleteMode.replaceWord => selection.isCollapsed
+          ? _wordReplacement(value.text, selection.start, text)
+          : replace(selection.start, selection.end),
+    };
+    // Route user completions through the same formatter and notification
+    // pipeline as a typed edit. Programmatic text intents remain independent.
+    editor.userUpdateTextEditingValue(next, SelectionChangedCause.keyboard);
+  }
+
   void _appendText(String text) {
     final newText = effectiveController.text + text;
     effectiveController.value = TextEditingValue(
@@ -2718,25 +2733,24 @@ class TextFieldState extends State<TextField>
   }
 
   void _replaceCurrentWord(String text) {
-    final replacement = text;
     final value = effectiveController.value;
-    final selection = value.selection;
-    if (selection.isCollapsed) {
-      int start = selection.start;
-      final newText =
-          replaceWordAtCaret(value.text, start, replacement, (char) {
-        return char == ' ' ||
-            char == '\n' ||
-            char == '\t' ||
-            ChipInput.isChipCharacter(char);
-      });
-      effectiveController.value = TextEditingValue(
-        text: newText.$2,
-        selection: TextSelection.collapsed(
-          offset: newText.$1 + replacement.length,
-        ),
-      );
+    if (value.selection.isCollapsed) {
+      effectiveController.value =
+          _wordReplacement(value.text, value.selection.start, text);
     }
+  }
+
+  TextEditingValue _wordReplacement(String source, int caret, String text) {
+    final (start, updated) = replaceWordAtCaret(source, caret, text, (char) {
+      return char == ' ' ||
+          char == '\n' ||
+          char == '\t' ||
+          ChipInput.isChipCharacter(char);
+    });
+    return TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: start + text.length),
+    );
   }
 
   void _setText(String text) {

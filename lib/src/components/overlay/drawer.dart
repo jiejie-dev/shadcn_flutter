@@ -1266,6 +1266,10 @@ class _DrawerOverlayWrapperState extends State<_DrawerOverlayWrapper>
   @override
   Future<void> close([bool immediate = false]) {
     if (immediate) {
+      final state = Data.maybeFind<_MountedOverlayEntryData>(context)?.state;
+      if (identical(state?.widget.completer, widget.completer)) {
+        state?._finishClosing?.call();
+      }
       if (!widget.completer.isCompleted) widget.completer.complete();
       return widget.completer.future;
     }
@@ -1707,23 +1711,7 @@ class DrawerOverlayState extends State<DrawerOverlay> {
     );
     int index = 0;
     for (final entry in _entries) {
-      child = DrawerEntryWidget(
-        key: entry.key, // to make the overlay state persistent
-        builder: entry.builder,
-        backdrop: child,
-        barrierBuilder: entry.barrierBuilder,
-        modal: entry.modal,
-        themes: entry.themes,
-        completer: entry.completer,
-        position: entry.position,
-        backdropBuilder: entry.backdropBuilder,
-        animationController: entry.animationController,
-        stackIndex: index++,
-        totalStack: _entries.length,
-        data: entry.data,
-        useSafeArea: entry.useSafeArea,
-        autoOpen: entry.autoOpen,
-      );
+      child = entry._build(child, index++, _entries.length);
     }
     return PopScope(
       // prevent from popping when there is an overlay
@@ -1850,6 +1838,8 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
 
   @override
   void dispose() {
+    // Preserve a result already accepted before the host was removed.
+    _finishClosing?.call();
     if (widget.animationController == null) {
       _controller.dispose();
     }
@@ -2145,6 +2135,27 @@ class DrawerOverlayEntry<T> {
   /// Alignment of the drawer content.
   final AlignmentGeometry? alignment;
 
+  // Construct here so the state retains T even in a heterogeneous stack.
+  Widget _build(Widget child, int index, int total) {
+    return DrawerEntryWidget<T>(
+      key: key, // to make the overlay state persistent
+      builder: builder,
+      backdrop: child,
+      barrierBuilder: barrierBuilder,
+      modal: modal,
+      themes: themes,
+      completer: completer,
+      position: position,
+      backdropBuilder: backdropBuilder,
+      animationController: animationController,
+      stackIndex: index,
+      totalStack: total,
+      data: data,
+      useSafeArea: useSafeArea,
+      autoOpen: autoOpen,
+    );
+  }
+
   /// Creates a drawer overlay entry.
   DrawerOverlayEntry({
     required this.builder,
@@ -2203,6 +2214,7 @@ class DrawerOverlayCompleter<T> extends OverlayCompleter<T> {
 
   @override
   void remove() {
+    _entry.key.currentState?._finishClosing?.call();
     if (!_entry.completer.isCompleted) _entry.completer.complete();
   }
 }

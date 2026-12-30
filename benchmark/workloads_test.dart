@@ -223,6 +223,7 @@ void main() {
         final form = FormController();
         const volume = FormKey<SliderValue>('volume');
         int ends = 0, updates = 0, mismatches = 0;
+        final stepped = <double>[];
         form.addListener(() => updates++);
         await t.pumpWidget(
           ShadcnApp(
@@ -236,7 +237,11 @@ void main() {
                     divisions: 100,
                     onChangeEnd: (value) {
                       ends++;
-                      if (form.getValue(volume) != value) mismatches++;
+                      stepped.add(value.value);
+                      if (form.getValue(volume) != value ||
+                          slider.value != value) {
+                        mismatches++;
+                      }
                     },
                   ),
                 ),
@@ -260,6 +265,10 @@ void main() {
           await t.pump();
         });
         expect(ends, 100);
+        // A stale thumb may still finish at .5 with the right callback count.
+        expect(stepped, [
+          for (int i = 0; i < 25; i++) ...[.51, .52, .51, .5],
+        ]);
         expect(mismatches, 0);
         expect(updates, 1);
         expect(slider.value, const SliderValue.single(.5));

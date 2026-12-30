@@ -24,6 +24,8 @@ void main() {
     bool internal = false,
     bool submit = true,
     VoidCallback? start,
+    ValueChanged<SliderValue>? cancel,
+    bool restore = true,
     Validator<SliderValue>? validator,
   }) => ShadcnApp(
     home: Form(
@@ -39,6 +41,8 @@ void main() {
               initialValue: initial,
               divisions: 10,
               onChangeStart: (_) => start?.call(),
+              restoreOnCancel: restore,
+              onChangeCancel: cancel,
               onChanged: changes.add,
               onChangeEnd: (value) {
                 ends.add(value);
@@ -55,6 +59,160 @@ void main() {
       .firstWhere((s) => s.properties.slider == true)
       .properties;
   for (final internal in [true, false]) {
+    for (final wrapped in [false, true]) {
+      for (final proposal in [.2, .23]) {
+        testWidgets(
+          'reuse pending slider correction $proposal wrapped=$wrapped internal=$internal',
+          (t) async {
+            final first = Completer<ValidationResult?>();
+            FutureOr<ValidationResult?>? previous;
+            var submitting = false;
+            await t.pumpWidget(
+              page(
+                internal: internal,
+                validator: ValidatorBuilder<SliderValue>((value) {
+                  if (!submitting) return first.future;
+                  return wrapped
+                      ? Future<ValidationResult?>.value(previous).then((v) => v)
+                      : previous;
+                }),
+              ),
+            );
+            await t.pumpAndSettle();
+            previous = form.getError(key);
+            expect(previous, isA<Future<ValidationResult?>>());
+            submitting = true;
+            final pending = t.element(slider).submitForm();
+            first.complete(
+              ReplaceResult<SliderValue>(
+                SliderValue.single(proposal),
+                state: FormValidationMode.initial,
+              ),
+            );
+            await t.pumpAndSettle();
+            final result = await pending;
+            expect(result.cancelled, isFalse);
+            final valid = proposal == initial.value;
+            expect(result.errors.keys, valid ? isEmpty : [key]);
+            expect(saved, [if (valid) initial]);
+            expect(form.getValue(key), initial);
+            expect(changes, isEmpty);
+          },
+        );
+      }
+    }
+    for (final async in [true, false]) {
+      for (final lower in [.23, .53, .93]) {
+        testWidgets(
+          'reject unreachable lower bound $lower async=$async internal=$internal',
+          (t) async {
+            var active = false;
+            await t.pumpWidget(
+              page(
+                internal: internal,
+                validator: ValidatorBuilder<SliderValue>((v) {
+                  if (!active || v == null || v.value >= lower) return null;
+                  final r = ReplaceResult<SliderValue>(
+                    SliderValue.single(lower),
+                    state: FormValidationMode.submitted,
+                  );
+                  return async ? Future.value(r) : r;
+                }),
+              ),
+            );
+            await t.pumpAndSettle();
+            active = true;
+            t.element(slider).submitForm();
+            await t.pumpAndSettle();
+            expect(saved, isEmpty);
+            expect(await form.getError(key), isA<InvalidResult>());
+            expect(form.getValue(key), initial);
+            expect(changes, isEmpty);
+          },
+        );
+      }
+    }
+    for (final frame in [true, false]) {
+      for (final restore in [true, false]) {
+        testWidgets(
+          'submit inside cancel restore=$restore frame=$frame internal=$internal',
+          (t) async {
+            final cancelled = <SliderValue>[];
+            await t.pumpWidget(
+              page(
+                internal: internal,
+                restore: restore,
+                cancel: (v) {
+                  cancelled.add(v);
+                  t.element(slider).submitForm();
+                },
+              ),
+            );
+            await t.pumpAndSettle();
+            final d = await t.startGesture(t.getCenter(slider));
+            await d.moveBy(const Offset(30, 0));
+            await d.moveBy(Offset(t.getSize(slider).width / 10, 0));
+            final preview = changes.last;
+            expect(preview, isNot(initial));
+            if (frame) await t.pump();
+            await d.cancel();
+            final expected = restore ? initial : preview;
+            expect(form.getValue(key), expected);
+            await t.pumpAndSettle();
+            expect(saved, [expected]);
+            expect(cancelled, [initial]);
+            expect(ends, isEmpty);
+            expect(t.widget<Slider>(slider).value, expected);
+          },
+        );
+      }
+    }
+    for (final input in ['keyboard', 'semantics', 'tap']) {
+      testWidgets('correction during $input start internal=$internal', (
+        t,
+      ) async {
+        var active = false;
+        const corrected = SliderValue.single(.7);
+        await t.pumpWidget(
+          page(
+            internal: internal,
+            submit: false,
+            start: () {
+              active = true;
+              t.element(slider).submitForm();
+              active = false;
+            },
+            validator: ValidatorBuilder<SliderValue>(
+              (v) => active && v == initial
+                  ? const ReplaceResult<SliderValue>(
+                      corrected,
+                      state: FormValidationMode.submitted,
+                    )
+                  : null,
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        if (input == 'keyboard') {
+          await t.sendKeyEvent(LogicalKeyboardKey.tab);
+          await t.pump();
+          await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        } else if (input == 'tap') {
+          await t.tap(slider);
+        } else {
+          props(t).onIncrease!();
+        }
+        await t.pumpAndSettle();
+        final result = input == 'tap'
+            ? corrected
+            : const SliderValue.single(.8);
+        expect(saved, [corrected]);
+        expect(changes, [result]);
+        expect(ends, [result]);
+        expect(form.getValue(key), result);
+        expect(t.widget<Slider>(slider).value, result);
+      });
+    }
     for (final action in [
       'start',
       'startMove',

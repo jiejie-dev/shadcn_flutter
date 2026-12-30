@@ -302,6 +302,8 @@ class _AutoCompleteState extends State<AutoComplete> {
   final ValueNotifier<List<String>> _suggestions = ValueNotifier([]);
   final ValueNotifier<int> _selectedIndex = ValueNotifier(-1);
   final PopoverController _popoverController = PopoverController();
+  // Observe descendant focus without adding a separate keyboard stop.
+  final FocusNode _scope = FocusNode(skipTraversal: true);
   bool _isFocused = false;
 
   AutoCompleteMode get _mode {
@@ -333,6 +335,7 @@ class _AutoCompleteState extends State<AutoComplete> {
   void dispose() {
     _suggestions.removeListener(_onSuggestionsChanged);
     _popoverController.dispose();
+    _scope.dispose();
     _suggestions.dispose();
     _selectedIndex.dispose();
     super.dispose();
@@ -459,12 +462,15 @@ class _AutoCompleteState extends State<AutoComplete> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-        listenable: _selectedIndex,
+        listenable: Listenable.merge([_selectedIndex, _popoverController]),
         builder: (context, child) {
           return FocusableActionDetector(
+            focusNode: _scope,
             onFocusChange: _onFocusChanged,
             shortcuts: _popoverController.hasOpenPopover
                 ? {
+                    LogicalKeySet(LogicalKeyboardKey.escape):
+                        const DismissIntent(),
                     LogicalKeySet(LogicalKeyboardKey.arrowDown):
                         const NavigateSuggestionIntent(1),
                     LogicalKeySet(LogicalKeyboardKey.arrowUp):
@@ -477,6 +483,12 @@ class _AutoCompleteState extends State<AutoComplete> {
                 : null,
             actions: _popoverController.hasOpenPopover
                 ? {
+                    DismissIntent: CallbackAction<DismissIntent>(
+                      onInvoke: (_) {
+                        _popoverController.close();
+                        return null;
+                      },
+                    ),
                     NavigateSuggestionIntent:
                         CallbackAction<NavigateSuggestionIntent>(
                       onInvoke: (intent) {

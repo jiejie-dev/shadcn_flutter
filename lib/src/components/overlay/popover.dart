@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'popover_barrier.dart';
+
 /// Handles overlay presentation for popover components.
 ///
 /// Manages the display, positioning, and lifecycle of popover overlays
@@ -49,6 +51,7 @@ class PopoverOverlayHandler extends OverlayHandler {
     final themes = InheritedTheme.capture(from: context, to: overlay.context);
     final data = Data.capture(from: context, to: overlay.context);
 
+    final anchored = position == null;
     Size? anchorSize;
     if (position == null) {
       RenderBox renderBox = context.findRenderObject() as RenderBox;
@@ -75,33 +78,12 @@ class PopoverOverlayHandler extends OverlayHandler {
       return popoverEntry.animationFuture;
     }
 
-    OverlayEntry? barrierEntry;
     late OverlayEntry overlayEntry;
-    if (modal) {
-      if (consumeOutsideTaps) {
-        barrierEntry = OverlayEntry(
-          builder: (context) {
-            return GestureDetector(
-              onTap: () {
-                if (barrierDismissable) close();
-              },
-            );
-          },
-        );
-      } else {
-        barrierEntry = OverlayEntry(
-          builder: (context) {
-            return Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (event) {
-                if (barrierDismissable) close();
-              },
-            );
-          },
-        );
-      }
-    }
-
+    final barrierEntry = createPopoverBarrier(
+      modal: modal,
+      consumeOutsideTaps: consumeOutsideTaps,
+      dismiss: barrierDismissable ? () => close() : null,
+    );
     overlayEntry = OverlayEntry(
       // An opaque route may cover this entry without dismissing it.
       maintainState: true,
@@ -138,9 +120,10 @@ class PopoverOverlayHandler extends OverlayHandler {
                       builder: (innerContext, animation) {
                         var popoverAnchor = PopoverOverlayWidget(
                           animation: animation,
-                          onTapOutside: () {
-                            if (!modal) close();
-                          },
+                          onTapOutside: !modal && barrierDismissable
+                              ? () => close()
+                              : null,
+                          layerLink: layerLink,
                           key: key,
                           anchorContext: context,
                           position: position!,
@@ -156,8 +139,8 @@ class PopoverOverlayHandler extends OverlayHandler {
                           offset: offset,
                           transitionAlignment: transitionAlignment,
                           margin: margin,
-                          follow: follow,
-                          consumeOutsideTaps: consumeOutsideTaps,
+                          follow: anchored && follow,
+                          consumeOutsideTaps: !modal && consumeOutsideTaps,
                           onTickFollow: onTickFollow,
                           allowInvertHorizontal: allowInvertHorizontal,
                           allowInvertVertical: allowInvertVertical,
@@ -601,14 +584,24 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
   // Observe layout after frames requested by scrolling, animation or rebuilds.
   // A stationary popover must not keep scheduling frames of its own.
   void _trackAnchor() {
-    if (_trackingScheduled || !_follow || _layerLink != null) return;
+    if (_trackingScheduled ||
+        (!_follow && _layerLink == null && widget.position != null)) {
+      return;
+    }
     _trackingScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _trackingScheduled = false;
-      if (!mounted || !_follow || _layerLink != null || !anchorContext.mounted) {
+      if (!mounted) return;
+      final link = _layerLink;
+      if (!_follow && link == null && widget.position != null) return;
+      // Re-read the current entry after a GlobalKey move. A fixed coordinate
+      // does not depend on the launching widget remaining in the tree.
+      if (link != null ? link.leader == null : !anchorContext.mounted) {
+        close(true);
         return;
       }
       _trackAnchor();
+      if (link != null || !_follow) return;
       final renderBox = anchorContext.findRenderObject();
       if (renderBox is! RenderBox || !renderBox.attached || !renderBox.hasSize) {
         return;
@@ -636,7 +629,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
     Widget childWidget = Data<OverlayHandlerStateMixin>.inherit(
       data: this,
       child: TapRegion(
-        // enabled: widget.consumeOutsideTaps,
+        consumeOutsideTaps: widget.consumeOutsideTaps,
         onTapOutside: widget.onTapOutside != null
             ? (event) {
                 widget.onTapOutside?.call();
@@ -655,10 +648,11 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
               final theme = Theme.of(context);
               final scaling = theme.scaling;
               final densityGap = theme.density.baseGap * scaling;
+              final link = _layerLink;
               return PopoverLayout(
                 alignment: _alignment.optionallyResolve(context),
                 position: _position,
-                anchorSize: _anchorSize,
+                anchorSize: link?.leaderSize ?? _anchorSize,
                 anchorAlignment: _anchorAlignment.optionallyResolve(context),
                 widthConstraint: _widthConstraint,
                 heightConstraint: _heightConstraint,
@@ -670,7 +664,16 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
                     .optionallyResolve(context),
                 allowInvertVertical: _allowInvertVertical,
                 allowInvertHorizontal: _allowInvertHorizontal,
-                child: child!,
+                child: link == null
+                    ? child!
+                    : CompositedTransformFollower(
+                        link: link,
+                        showWhenUnlinked: false,
+                        targetAnchor: _anchorAlignment.optionallyResolve(context),
+                        followerAnchor: _alignment.optionallyResolve(context),
+                        offset: _offset ?? Offset.zero,
+                        child: child,
+                      ),
               );
             },
             child: FadeTransition(

@@ -2860,7 +2860,7 @@ class FormController extends ChangeNotifier {
             return _CoveredInvalid(invalid(), key, pending!);
           }
           final next = normalize(value.value);
-          if (next != seen.last) {
+          if (value.value != seen.last) {
             if (!canReplace(next)) {
               return _CoveredInvalid(invalid(), key, pending!);
             }
@@ -2938,11 +2938,11 @@ class FormController extends ChangeNotifier {
       }
       if (result is ReplaceResult && result.value != seen.last) {
         final next = normalize(result.value);
-        if (next != seen.last) {
-          if (!canReplace(next)) return invalid();
-          seen.add(next);
-          return resolve(_validate(context, field.validator!, next, mode));
-        }
+        // A distinct proposal that snaps back to the rejected value has
+        // made no progress. Treat it as a cycle, not successful validation.
+        if (!canReplace(next)) return invalid();
+        seen.add(next);
+        return resolve(_validate(context, field.validator!, next, mode));
       }
       if (result != null && result is! ReplaceResult) {
         return result.attach(key);
