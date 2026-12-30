@@ -64,89 +64,139 @@ void main() {
       PopoverConstraint.anchorMinSize,
       PopoverConstraint.flexible,
     ]) {
-      testWidgets('skip clean parent layouts $linked $constraint', (t) async {
-        final label = ValueNotifier(0);
-        final width = ValueNotifier(80.0);
-        addTearDown(label.dispose);
-        addTearDown(width.dispose);
-        final link = LayerLink();
-        await t.pumpWidget(
-          ShadcnApp(
-            home: _LayoutProbe(
-              children: [
-                Positioned(
-                  left: 140,
-                  top: 140,
-                  child: _LayoutProbe(
-                    children: [
-                      CompositedTransformTarget(
-                        link: link,
-                        child: ValueListenableBuilder<double>(
-                          valueListenable: width,
-                          builder: (_, w, _) => SizedBox(
-                            width: w,
-                            height: 24,
-                            child: const Text('target'),
+      for (final tight in [false, true]) {
+        final size = tight ? 'tight ' : '';
+        testWidgets('skip ${size}clean parent layouts $linked $constraint', (
+          t,
+        ) async {
+          final label = ValueNotifier(0);
+          final width = ValueNotifier(80.0);
+          addTearDown(label.dispose);
+          addTearDown(width.dispose);
+          final link = LayerLink();
+          await t.pumpWidget(
+            ShadcnApp(
+              home: _LayoutProbe(
+                children: [
+                  Positioned(
+                    left: 140,
+                    top: 140,
+                    width: tight ? 240 : null,
+                    height: tight ? 62 : null,
+                    child: _LayoutProbe(
+                      children: [
+                        CompositedTransformTarget(
+                          link: link,
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: width,
+                            builder: (_, w, _) => SizedBox(
+                              width: w,
+                              height: 24,
+                              child: const Text('target'),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10, height: 10),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  left: 10,
-                  top: 10,
-                  child: SizedBox(
-                    width: 100,
-                    height: 30,
-                    child: ValueListenableBuilder<int>(
-                      valueListenable: label,
-                      builder: (_, i, _) => Text('label $i'),
+                        const SizedBox(width: 10, height: 10),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  Positioned(
+                    left: 10,
+                    top: 10,
+                    child: SizedBox(
+                      width: 100,
+                      height: 30,
+                      child: ValueListenableBuilder<int>(
+                        valueListenable: label,
+                        builder: (_, i, _) => Text('label $i'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
-        await t.pumpAndSettle();
-        final entry = const PopoverOverlayHandler().show(
-          context: t.element(find.text('target')),
-          layerLink: linked ? link : null,
-          alignment: Alignment.topLeft,
-          anchorAlignment: Alignment.bottomLeft,
-          widthConstraint: constraint,
-          showDuration: Duration.zero,
-          builder: (_) =>
-              const SizedBox(width: 160, height: 80, child: Text('body')),
-        );
-        await t.pumpAndSettle();
-        List<int> counts() => t
-            .renderObjectList<_CountingStack>(find.byType(_LayoutProbe))
-            .map((o) => o.layouts)
-            .toList();
-        final start = counts();
-        expect(start, hasLength(2));
-        for (var i = 1; i <= 30; i++) {
-          label.value = i;
+          );
+          await t.pumpAndSettle();
+          final entry = const PopoverOverlayHandler().show(
+            context: t.element(find.text('target')),
+            layerLink: linked ? link : null,
+            alignment: Alignment.topLeft,
+            anchorAlignment: Alignment.bottomLeft,
+            widthConstraint: constraint,
+            showDuration: Duration.zero,
+            builder: (_) =>
+                const SizedBox(width: 160, height: 80, child: Text('body')),
+          );
+          await t.pumpAndSettle();
+          List<int> counts() => t
+              .renderObjectList<_CountingStack>(find.byType(_LayoutProbe))
+              .map((o) => o.layouts)
+              .toList();
+          final start = counts();
+          expect(start, hasLength(2));
+          for (var i = 1; i <= 30; i++) {
+            label.value = i;
+            await t.pump();
+          }
+          expect(counts(), start);
+          expect(t.binding.hasScheduledFrame, isFalse);
+          width.value = 200;
           await t.pump();
-        }
-        expect(counts(), start);
-        expect(t.binding.hasScheduledFrame, isFalse);
-        width.value = 200;
-        await t.pump();
-        final expand =
-            constraint == PopoverConstraint.anchorFixedSize ||
-            constraint == PopoverConstraint.anchorMinSize;
-        expect(t.getSize(find.text('body')).width, expand ? 200 : 160);
-        entry.remove();
-        await t.pumpAndSettle();
-        expect(t.takeException(), isNull);
-      });
+          final expand =
+              constraint == PopoverConstraint.anchorFixedSize ||
+              constraint == PopoverConstraint.anchorMinSize;
+          expect(t.getSize(find.text('body')).width, expand ? 200 : 160);
+          entry.remove();
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull);
+        });
+      }
     }
   }
   for (final linked in [true, false]) {
+    testWidgets('anchor inherits changing tight width $linked', (t) async {
+      final width = ValueNotifier(90.0);
+      addTearDown(width.dispose);
+      final link = LayerLink();
+      Widget scene = ValueListenableBuilder<double>(
+        valueListenable: width,
+        builder: (_, w, child) => SizedBox(width: w, height: 24, child: child),
+        child: CompositedTransformTarget(
+          link: link,
+          child: const SizedBox.expand(child: Text('target')),
+        ),
+      );
+      for (var i = 0; i < 10; i++) {
+        scene = SizedBox(
+          width: 280,
+          height: 60,
+          child: Align(alignment: Alignment.topLeft, child: scene),
+        );
+      }
+      await t.pumpWidget(ShadcnApp(home: Center(child: scene)));
+      await t.pumpAndSettle();
+      final entry = const PopoverOverlayHandler().show(
+        context: t.element(find.text('target')),
+        layerLink: linked ? link : null,
+        alignment: Alignment.topLeft,
+        anchorAlignment: Alignment.bottomLeft,
+        widthConstraint: PopoverConstraint.anchorFixedSize,
+        showDuration: Duration.zero,
+        builder: (_) => const SizedBox(height: 24, child: Text('panel')),
+      );
+      await t.pumpAndSettle();
+      for (final w in [180.0, 90.0]) {
+        width.value = w;
+        await t.pump();
+        expect(t.getSize(find.text('panel')).width, w);
+        expect(
+          t.getTopLeft(find.text('panel')),
+          t.getBottomLeft(find.text('target')),
+        );
+      }
+      entry.remove();
+      await t.pumpAndSettle();
+    });
     for (final mode in [
       PopoverConstraint.anchorFixedSize,
       PopoverConstraint.anchorMinSize,

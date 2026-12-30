@@ -1915,12 +1915,38 @@ class _RenderAnchorFollower extends RenderProxyBox {
   RenderLeaderLayer? _leader;
   int? _layoutCallback;
 
-  _AnchorGeometry? _layoutGeometry(Alignment alignment) {
+  _AnchorGeometry? _layoutGeometry(Alignment alignment,
+      {bool resolveLayout = false}) {
     final box = _target();
+    if (resolveLayout) _resolveAnchorLayout(box?.parent);
     if (box == null || !box.attached || !box.hasSize || box.owner != owner) {
       return null;
     }
     return _projectAnchor(box.size, alignment, box.getTransformTo(this));
+  }
+
+  // Overlay entries have independent layout boundaries. A nested anchor can
+  // be deeper than this follower and still be waiting for this frame's layout.
+  // Resolve tight boxes from the outside in so an updated parent can supply
+  // new constraints first. With tight constraints each box is independently
+  // sized. RenderObject.layout skips it when clean. Never dirty its siblings.
+  void _resolveAnchorLayout(RenderObject? node) {
+    if (node is! RenderBox || node.depth < depth || identical(node, this)) {
+      return;
+    }
+    _resolveAnchorLayout(node.parent);
+    if (!node.attached ||
+        node.owner != owner ||
+        !node.hasSize ||
+        !node.constraints.isTight) {
+      return;
+    }
+    var usesSize = true;
+    assert(() {
+      usesSize = node.debugCanParentUseSize;
+      return true;
+    }());
+    node.layout(node.constraints, parentUsesSize: usesSize);
   }
 
   void watchSize() {
@@ -1930,25 +1956,6 @@ class _RenderAnchorFollower extends RenderProxyBox {
           child == null ||
           !(child! as PopoverLayoutRender)._usesAnchorSize) {
         return;
-      }
-      // A deeply nested relayout boundary can run after the overlay. Only
-      // schedule the path ABOVE the tight boundary that owns the anchor.
-      // Flutter then skips that entire branch while its layout is clean.
-      final target = _target();
-      RenderObject? boundary = target?.parent;
-      while (boundary is RenderBox &&
-          boundary.hasSize &&
-          !boundary.constraints.isTight &&
-          boundary.depth >= depth) {
-        boundary = boundary.parent;
-      }
-      if (boundary != null && boundary.depth >= depth) {
-        RenderObject? node = boundary.parent;
-        while (node != null && node.depth >= depth) {
-          node.markNeedsLayout();
-          node = node.parent;
-        }
-        node?.markNeedsLayout();
       }
       markNeedsLayout();
     }, scheduleNewFrame: false);
@@ -1967,7 +1974,7 @@ class _RenderAnchorFollower extends RenderProxyBox {
       // A layout callback can inspect a different branch's paint transform
       // after this frame's widget updates, including size-based alignment.
       invokeLayoutCallback<BoxConstraints>((_) {
-        geometry = _layoutGeometry(layout._anchorAlignment);
+        geometry = _layoutGeometry(layout._anchorAlignment, resolveLayout: true);
         if (geometry != null && layout._anchorSize != geometry!.size) {
           layout.markNeedsLayout();
         }

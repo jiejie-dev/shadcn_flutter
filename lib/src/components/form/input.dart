@@ -607,14 +607,13 @@ class _AutoCompleteFeatureState
 
   bool get _editable => input.enabled && !input.readOnly;
 
+  Object? _sourceKey(InputAutoCompleteFeature value) =>
+      value is _KeyedAutoCompleteFeature ? value.sourceKey : null;
+
   bool _sameSource(InputAutoCompleteFeature previous) {
     final current = feature;
-    final oldKey = previous is _KeyedAutoCompleteFeature
-        ? previous.sourceKey
-        : null;
-    final newKey = current is _KeyedAutoCompleteFeature
-        ? current.sourceKey
-        : null;
+    final oldKey = _sourceKey(previous);
+    final newKey = _sourceKey(current);
     if (oldKey != null || newKey != null) return oldKey == newKey;
     return previous.querySuggestions == current.querySuggestions;
   }
@@ -627,7 +626,10 @@ class _AutoCompleteFeatureState
     } else if (oldFeature is InputAutoCompleteFeature &&
         !_sameSource(oldFeature)) {
       final text = controller.text;
-      _session.refresh(() => _query(text, refreshing: true));
+      _session.refresh(
+        () => _query(text, refreshing: true),
+        retryEmpty: _sourceKey(oldFeature) != null || _sourceKey(feature) != null,
+      );
     }
   }
 

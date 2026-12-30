@@ -36,8 +36,10 @@ class SuggestionSession extends ValueNotifier<List<String>> {
 
   /// A replacement callback can run application code. Defer it until the
   /// current build has finished, but reject old completions immediately.
-  void refresh(VoidCallback callback) {
-    if (!pending && value.isEmpty) return;
+  void refresh(VoidCallback callback, {bool retryEmpty = false}) {
+    // Empty or failed queries retain their identity. Dismissal, focus loss
+    // and programmatic edits clear it and must not reopen the popup.
+    if (!pending && value.isEmpty && (!retryEmpty || _current == null)) return;
     final generation = ++_generation;
     _current = null;
     pending = true;

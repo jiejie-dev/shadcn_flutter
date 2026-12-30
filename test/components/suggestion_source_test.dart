@@ -9,6 +9,59 @@ class _CustomFeature extends InputAutoCompleteFeature {
 }
 
 void main() {
+  for (final mode in ['empty', 'failed', 'blurred', 'same key', 'legacy']) {
+    testWidgets('retry exhausted query after source change $mode', (t) async {
+      final phase = ValueNotifier(0);
+      addTearDown(phase.dispose);
+      final calls = <int>[];
+      await t.pumpWidget(
+        ShadcnApp(
+          home: ValueListenableBuilder<int>(
+            valueListenable: phase,
+            builder: (_, i, _) {
+              Iterable<String> query(String text) {
+                calls.add(i);
+                if (i == 1) return ['apricot'];
+                if (mode == 'failed') throw StateError('unavailable');
+                return const [];
+              }
+
+              return TextField(
+                features: [
+                  if (mode == 'legacy')
+                    InputFeature.autoComplete(
+                      querySuggestions: query,
+                      child: const SizedBox(),
+                    )
+                  else
+                    InputAutoCompleteFeature.withSource(
+                      sourceKey: mode == 'same key' ? 0 : i,
+                      querySuggestions: query,
+                      child: const SizedBox(),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final input = find.byType(EditableText).first;
+      await t.enterText(input, 'a');
+      await t.pumpAndSettle();
+      if (mode == 'blurred') {
+        t.widget<EditableText>(input).focusNode.unfocus();
+        await t.pumpAndSettle();
+      }
+      phase.value = 1;
+      await t.pumpAndSettle();
+      final retry = mode == 'empty' || mode == 'failed';
+      expect(calls, retry ? [0, 1] : [0]);
+      expect(find.text('apricot'), retry ? findsOneWidget : findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  }
+
   test('reuse only built-in suggestion states across constructors', () {
     List<String> query(String s) => [s];
     final plain = InputFeature.autoComplete(
