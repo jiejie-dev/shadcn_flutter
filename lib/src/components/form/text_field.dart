@@ -16,6 +16,7 @@ import 'package:shadcn_flutter/src/components/layout/hidden.dart';
 import 'package:shadcn_flutter/src/components/text/control_label.dart';
 
 import '../../../shadcn_flutter.dart';
+import 'suggestion_session.dart' show KeyedSuggestionFeature;
 
 import 'package:flutter/material.dart' as material;
 import 'package:flutter/cupertino.dart' as cupertino;
@@ -623,7 +624,11 @@ abstract class InputFeature {
 
   /// Checks if an old feature can be updated to a new feature.
   static bool canUpdate(InputFeature oldFeature, InputFeature newFeature) {
-    return oldFeature.runtimeType == newFeature.runtimeType;
+    return oldFeature.runtimeType == newFeature.runtimeType ||
+        (oldFeature.runtimeType == InputAutoCompleteFeature &&
+            newFeature is KeyedSuggestionFeature) ||
+        (oldFeature is KeyedSuggestionFeature &&
+            newFeature.runtimeType == InputAutoCompleteFeature);
   }
 }
 

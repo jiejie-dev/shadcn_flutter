@@ -1,4 +1,4 @@
-import 'package:flutter/rendering.dart';
+import 'package:flutter/rendering.dart' hide RenderStack;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -18,7 +18,134 @@ class _ProbeRender extends RenderProxyBox {
   }
 }
 
+class _LayoutProbe extends MultiChildRenderObjectWidget {
+  const _LayoutProbe({required super.children});
+  @override
+  _CountingStack createRenderObject(BuildContext context) => _CountingStack();
+}
+
+class _CountingStack extends RenderStack {
+  _CountingStack()
+    : super(alignment: Alignment.topLeft, textDirection: TextDirection.ltr);
+  int layouts = 0;
+  @override
+  void performLayout() {
+    layouts++;
+    super.performLayout();
+  }
+}
+
 void main() {
+  testWidgets('frozen popover respects later manual placement', (t) async {
+    await t.pumpWidget(const ShadcnApp(home: Center(child: Text('anchor'))));
+    await t.pumpAndSettle();
+    final key = GlobalKey<PopoverOverlayWidgetState>();
+    final entry = const PopoverOverlayHandler().show(
+      context: t.element(find.text('anchor')),
+      key: key,
+      follow: false,
+      alignment: Alignment.topLeft,
+      showDuration: Duration.zero,
+      builder: (_) => const Text('panel'),
+    );
+    await t.pumpAndSettle();
+    const point = Offset(120, 165);
+    key.currentState!.position = point;
+    await t.pump();
+    expect(t.getTopLeft(find.text('panel')), point);
+    entry.remove();
+    await t.pumpAndSettle();
+  });
+
+  for (final linked in [false, true]) {
+    for (final constraint in [
+      PopoverConstraint.anchorFixedSize,
+      PopoverConstraint.anchorMaxSize,
+      PopoverConstraint.anchorMinSize,
+      PopoverConstraint.flexible,
+    ]) {
+      testWidgets('skip clean parent layouts $linked $constraint', (t) async {
+        final label = ValueNotifier(0);
+        final width = ValueNotifier(80.0);
+        addTearDown(label.dispose);
+        addTearDown(width.dispose);
+        final link = LayerLink();
+        await t.pumpWidget(
+          ShadcnApp(
+            home: _LayoutProbe(
+              children: [
+                Positioned(
+                  left: 140,
+                  top: 140,
+                  child: _LayoutProbe(
+                    children: [
+                      CompositedTransformTarget(
+                        link: link,
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: width,
+                          builder: (_, w, _) => SizedBox(
+                            width: w,
+                            height: 24,
+                            child: const Text('target'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10, height: 10),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  child: SizedBox(
+                    width: 100,
+                    height: 30,
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: label,
+                      builder: (_, i, _) => Text('label $i'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        final entry = const PopoverOverlayHandler().show(
+          context: t.element(find.text('target')),
+          layerLink: linked ? link : null,
+          alignment: Alignment.topLeft,
+          anchorAlignment: Alignment.bottomLeft,
+          widthConstraint: constraint,
+          showDuration: Duration.zero,
+          builder: (_) =>
+              const SizedBox(width: 160, height: 80, child: Text('body')),
+        );
+        await t.pumpAndSettle();
+        List<int> counts() => t
+            .renderObjectList<_CountingStack>(find.byType(_LayoutProbe))
+            .map((o) => o.layouts)
+            .toList();
+        final start = counts();
+        expect(start, hasLength(2));
+        for (var i = 1; i <= 30; i++) {
+          label.value = i;
+          await t.pump();
+        }
+        expect(counts(), start);
+        expect(t.binding.hasScheduledFrame, isFalse);
+        width.value = 200;
+        await t.pump();
+        final expand =
+            constraint == PopoverConstraint.anchorFixedSize ||
+            constraint == PopoverConstraint.anchorMinSize;
+        expect(t.getSize(find.text('body')).width, expand ? 200 : 160);
+        entry.remove();
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      });
+    }
+  }
   for (final linked in [true, false]) {
     for (final mode in [
       PopoverConstraint.anchorFixedSize,
@@ -122,11 +249,13 @@ void main() {
         expect(t.binding.hasScheduledFrame, isFalse);
         width.value = 140;
         await t.pump();
-        if (!linked) await t.pump();
         await check(210);
         scale.value = .75;
-        await t.pumpAndSettle();
+        await t.pump();
         await check(105);
+        scale.value = 2;
+        await t.pump();
+        await check(280);
         entry.remove();
         await t.pumpAndSettle();
         expect(t.binding.hasScheduledFrame, isFalse);

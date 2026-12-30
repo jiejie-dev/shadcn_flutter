@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+/// Marker for the built-in keyed variant. Custom feature states must never
+/// receive a different feature subclass as a result of source switching.
+abstract interface class KeyedSuggestionFeature {}
+
 /// The query owned by a text field feature and its corresponding popup.
 class SuggestionSession extends ValueNotifier<List<String>> {
   /// Starts with no active request or selected suggestion.
@@ -55,11 +59,26 @@ class SuggestionSession extends ValueNotifier<List<String>> {
     if (!refreshing) value = <String>[];
     void complete(Iterable<String> items) {
       if (generation != _generation) return;
+      List<String> suggestions;
+      try {
+        suggestions = current() ? items.toList() : const [];
+      } catch (_) {
+        // Lazy providers can fail when their results are enumerated.
+        suggestions = const [];
+      }
+      if (generation != _generation) return;
       pending = false;
-      value = current() ? items.toList() : const [];
+      value = suggestions;
     }
 
-    final result = fetch();
+    final FutureOr<Iterable<String>> result;
+    try {
+      result = fetch();
+    } catch (_) {
+      // Treat immediate and asynchronous provider failures alike.
+      complete(const []);
+      return;
+    }
     if (result is Future<Iterable<String>>) {
       if (refreshing && generation == _generation) value = <String>[];
       result.then(complete, onError: (Object _) => complete(const []));

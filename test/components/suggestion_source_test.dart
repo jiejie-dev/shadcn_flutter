@@ -3,7 +3,156 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+class _CustomFeature extends InputAutoCompleteFeature {
+  const _CustomFeature({required super.querySuggestions})
+    : super(child: const SizedBox());
+}
+
 void main() {
+  test('reuse only built-in suggestion states across constructors', () {
+    List<String> query(String s) => [s];
+    final plain = InputFeature.autoComplete(
+      child: const SizedBox(),
+      querySuggestions: query,
+    );
+    final keyed = InputAutoCompleteFeature.withSource(
+      sourceKey: 1,
+      child: const SizedBox(),
+      querySuggestions: query,
+    );
+    final custom = _CustomFeature(querySuggestions: query);
+    expect(InputFeature.canUpdate(plain, keyed), isTrue);
+    expect(InputFeature.canUpdate(keyed, plain), isTrue);
+    for (final builtIn in [plain, keyed]) {
+      expect(InputFeature.canUpdate(builtIn, custom), isFalse);
+      expect(InputFeature.canUpdate(custom, builtIn), isFalse);
+    }
+  });
+
+  for (final mode in ['sync', 'async', 'lazy', 'future lazy', 'first query']) {
+    testWidgets('failed suggestion provider clears and recovers $mode', (
+      t,
+    ) async {
+      final phase = ValueNotifier(0);
+      addTearDown(phase.dispose);
+      final text = TextEditingController();
+      addTearDown(text.dispose);
+      Iterable<String> failed() sync* {
+        yield 'partial';
+        throw StateError('source unavailable');
+      }
+
+      await t.pumpWidget(
+        ShadcnApp(
+          home: ValueListenableBuilder<int>(
+            valueListenable: phase,
+            builder: (_, i, _) => Column(
+              children: [
+                TextField(
+                  controller: text,
+                  features: [
+                    InputAutoCompleteFeature.withSource(
+                      sourceKey: i,
+                      child: const SizedBox(),
+                      querySuggestions: (q) {
+                        if (q != 'a') return ['apricot'];
+                        if (i == 0 && mode != 'first query') return ['apple'];
+                        return switch (mode) {
+                          'async' => Future<Iterable<String>>.error(
+                            StateError('source unavailable'),
+                          ),
+                          'lazy' => failed(),
+                          'future lazy' => Future.value(failed()),
+                          _ => throw StateError('source unavailable'),
+                        };
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final input = find.byType(EditableText).first;
+      await t.enterText(input, 'a');
+      await t.pumpAndSettle();
+      if (mode != 'first query') {
+        expect(find.text('apple'), findsOneWidget);
+        phase.value = 1;
+        await t.pumpAndSettle();
+      }
+      expect(t.takeException(), isNull);
+      expect(find.text('apple'), findsNothing);
+      expect(find.text('partial'), findsNothing);
+      expect(text.text, 'a');
+      await t.enterText(input, 'ap');
+      await t.pumpAndSettle();
+      expect(find.text('apricot'), findsOneWidget);
+    });
+  }
+
+  for (final startKeyed in [true, false]) {
+    for (final pending in [false, true]) {
+      testWidgets(
+        'switch autocomplete constructor keyed $startKeyed pending $pending',
+        (t) async {
+          final phase = ValueNotifier(false);
+          addTearDown(phase.dispose);
+          final delayed = Completer<Iterable<String>>();
+          var calls = 0;
+          FutureOr<Iterable<String>> query(String q) {
+            calls++;
+            if (!phase.value) return pending ? delayed.future : ['apple'];
+            return ['orange'];
+          }
+
+          await t.pumpWidget(
+            ShadcnApp(
+              home: ValueListenableBuilder<bool>(
+                valueListenable: phase,
+                builder: (_, changed, _) => Column(
+                  children: [
+                    TextField(
+                      features: [
+                        if (startKeyed != changed)
+                          InputAutoCompleteFeature.withSource(
+                            sourceKey: 'key',
+                            querySuggestions: query,
+                            child: const SizedBox(),
+                          )
+                        else
+                          InputFeature.autoComplete(
+                            querySuggestions: query,
+                            child: const SizedBox(),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await t.pumpAndSettle();
+          await t.enterText(find.byType(EditableText).first, 'a');
+          await t.pumpAndSettle();
+          expect(calls, 1);
+          phase.value = true;
+          await t.pumpAndSettle();
+          if (pending) {
+            delayed.completeError(StateError('stale'));
+            await t.pumpAndSettle();
+          }
+          expect(t.takeException(), isNull);
+          expect(calls, 2);
+          expect(find.text('apple'), findsNothing);
+          expect(find.text('orange'), findsOneWidget);
+        },
+      );
+    }
+  }
+
   for (final pending in [false, true]) {
     testWidgets('keyed source survives 20 rebuilds, pending $pending', (
       t,

@@ -98,6 +98,14 @@
     2808,
     6197
   ],
+  "anchor_transform_30_revision": "14b9211029a3b8ec03e3caef79d482570d670c54",
+  "anchor_transform_30_samples_us": [
+    38640,
+    27124,
+    26551,
+    24086,
+    24175
+  ],
   "popover_lifecycle_samples_us": [
     11468,
     12766,
@@ -129,6 +137,7 @@
     "slider_steps_100": 1947,
     "reuse_1000": 23378,
     "reuse_correction_100": 2808,
+    "anchor_transform_30": 26551,
     "popover_lifecycle": 11468
   }
 }

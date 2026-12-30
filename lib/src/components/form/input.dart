@@ -561,7 +561,8 @@ class InputAutoCompleteFeature extends InputFeature {
   InputFeatureState createState() => _AutoCompleteFeatureState();
 }
 
-class _KeyedAutoCompleteFeature extends InputAutoCompleteFeature {
+class _KeyedAutoCompleteFeature extends InputAutoCompleteFeature
+    implements KeyedSuggestionFeature {
   const _KeyedAutoCompleteFeature({
     required this.sourceKey,
     required super.querySuggestions,
@@ -608,11 +609,13 @@ class _AutoCompleteFeatureState
 
   bool _sameSource(InputAutoCompleteFeature previous) {
     final current = feature;
-    if (previous is _KeyedAutoCompleteFeature &&
-        current is _KeyedAutoCompleteFeature) {
-      if (previous.sourceKey != current.sourceKey) return false;
-      if (current.sourceKey != null) return true;
-    }
+    final oldKey = previous is _KeyedAutoCompleteFeature
+        ? previous.sourceKey
+        : null;
+    final newKey = current is _KeyedAutoCompleteFeature
+        ? current.sourceKey
+        : null;
+    if (oldKey != null || newKey != null) return oldKey == newKey;
     return previous.querySuggestions == current.querySuggestions;
   }
 

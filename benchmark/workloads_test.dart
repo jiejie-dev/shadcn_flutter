@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'anchor_workload.dart';
+
 class _Field extends StatefulWidget {
   const _Field();
   @override
@@ -64,6 +66,7 @@ void main() {
         'reuse_1000',
         'reuse_correction_100',
         'popover_lifecycle',
+        'anchor_transform_30',
       ]) {
         final values = List<int>.from(config['${name}_samples_us'] as List)
           ..sort();
@@ -453,6 +456,11 @@ void main() {
           expect(controller.openPopovers, isEmpty);
         });
         controller.dispose();
+        await clear();
+
+        (samples['anchor_transform_30'] ??= []).add(
+          await measureAnchorFrames(t),
+        );
         await clear();
 
         for (final hz in [60, 120]) {

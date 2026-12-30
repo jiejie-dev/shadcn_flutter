@@ -332,6 +332,7 @@ enum PopoverConstraint {
 class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
     with OverlayHandlerStateMixin {
   late BuildContext _anchorContext;
+  RenderBox? _anchorBox;
   late Offset? _position;
   late Offset? _offset;
   late AlignmentGeometry _alignment;
@@ -369,6 +370,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
     _alignment = widget.alignment;
     _anchorSize = widget.anchorSize;
     _geometry = _AnchorScope.of(context);
+    _anchorBox = null;
     _anchorAlignment = widget.anchorAlignment;
     _widthConstraint = widget.widthConstraint;
     _heightConstraint = widget.heightConstraint;
@@ -442,6 +444,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
     }
     if (oldWidget.anchorContext != widget.anchorContext) {
       _anchorContext = widget.anchorContext;
+      _anchorBox = null;
     }
     if (oldWidget.allowInvertHorizontal != widget.allowInvertHorizontal) {
       _allowInvertHorizontal = widget.allowInvertHorizontal;
@@ -573,6 +576,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
     if (_anchorContext != value) {
       setState(() {
         _anchorContext = value;
+        _anchorBox = null;
       });
     }
   }
@@ -617,6 +621,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
       _trackAnchor();
       final alignment = _anchorAlignment.optionallyResolve(context);
       final _AnchorGeometry? geometry;
+      RenderBox? target;
       if (link != null) {
         if (!_follow && _linkMeasured) return;
         final measured = link.leaderSize;
@@ -633,14 +638,16 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
         if (box is! RenderBox || !box.attached || !box.hasSize) return;
         final surface = context.findRenderObject();
         if (surface is! RenderBox || !surface.hasSize) return;
+        target = box;
         geometry =
             _projectAnchor(box.size, alignment, box.getTransformTo(surface));
         if (geometry == null) return;
       }
       final point = geometry.point, projectedSize = geometry.size;
       final moved = _position != point || _anchorSize != projectedSize;
-      if (moved || _geometry != geometry) {
+      if (moved || _geometry != geometry || target != _anchorBox) {
         setState(() {
+          _anchorBox = target;
           _geometry = geometry;
           _anchorSize = projectedSize;
           _position = point;
@@ -693,9 +700,13 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
                 child: child!,
               );
               final link = _layerLink;
-              return link == null || !_follow
+              return !_follow
                   ? _AnchorScope(geometry: _geometry, child: layout)
-                  : _AnchorFollower(link: link, child: layout);
+                  : _AnchorFollower(
+                      link: link,
+                      anchor: link == null ? _anchorBox : null,
+                      child: layout,
+                    );
             },
             child: FadeTransition(
               opacity: widget.animation,
@@ -1717,14 +1728,15 @@ class PopoverLayoutRender extends RenderShiftedBox {
   void performLayout() {
     final follower = parent;
     if (follower is _RenderAnchorFollower && _usesAnchorSize) {
-      // The leader publishes its size during layout, before this overlay.
-      // Participate in the next requested frame without driving idle frames.
-      _anchorSize = follower.projectedSize() ?? _anchorSize;
+      _anchorSize = follower.geometry?.size ?? _anchorSize;
       follower.watchSize();
     }
     child!.layout(getConstraintsForChild(constraints), parentUsesSize: true);
     size = constraints.biggest;
-    final placement = _place(_position, _anchorSize, _geometry);
+    final current =
+        follower is _RenderAnchorFollower ? follower.geometry : null;
+    final placement = _place(
+        current?.point ?? _position, _anchorSize, current ?? _geometry);
     _invertX = placement.$2;
     _invertY = placement.$3;
     (child!.parentData as BoxParentData).offset = placement.$1;
@@ -1865,33 +1877,37 @@ class _AnchorScope extends InheritedWidget {
 class _AnchorFollower extends SingleChildRenderObjectWidget {
   const _AnchorFollower({
     required this.link,
+    required this.anchor,
     required PopoverLayout super.child,
   });
-  final LayerLink link;
+  final LayerLink? link;
+  final RenderBox? anchor;
 
   @override
   _RenderAnchorFollower createRenderObject(BuildContext context) =>
-      _RenderAnchorFollower(link);
+      _RenderAnchorFollower(link, anchor);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderAnchorFollower renderObject,
   ) {
-    renderObject.link = link;
+    renderObject.update(link, anchor);
   }
 }
 
 class _RenderAnchorFollower extends RenderProxyBox {
-  _RenderAnchorFollower(this._link);
-  LayerLink _link;
+  _RenderAnchorFollower(this.link, this.anchor);
+  LayerLink? link;
+  RenderBox? anchor;
+  _AnchorGeometry? geometry;
 
-  LayerLink get link => _link;
-  set link(LayerLink value) {
-    if (value == _link) return;
-    _link = value;
+  void update(LayerLink? value, RenderBox? box) {
+    if (value == link && box == anchor) return;
+    link = value;
+    anchor = box;
     _leader = null;
-    _transform = null;
+    geometry = null;
     markNeedsLayout();
     markNeedsPaint();
   }
@@ -1899,15 +1915,13 @@ class _RenderAnchorFollower extends RenderProxyBox {
   RenderLeaderLayer? _leader;
   int? _layoutCallback;
 
-  Size? projectedSize() {
-    final size = link.leaderSize;
-    final transform = _transform;
-    if (size == null || transform == null) return null;
-    final bounds = MatrixUtils.transformRect(transform, Offset.zero & size);
-    return bounds.isFinite ? bounds.size : null;
+  _AnchorGeometry? _layoutGeometry(Alignment alignment) {
+    final box = _target();
+    if (box == null || !box.attached || !box.hasSize || box.owner != owner) {
+      return null;
+    }
+    return _projectAnchor(box.size, alignment, box.getTransformTo(this));
   }
-
-  Matrix4? _transform;
 
   void watchSize() {
     _layoutCallback ??= WidgetsBinding.instance.scheduleFrameCallback((_) {
@@ -1917,7 +1931,25 @@ class _RenderAnchorFollower extends RenderProxyBox {
           !(child! as PopoverLayoutRender)._usesAnchorSize) {
         return;
       }
-      prepareAnchorLayout();
+      // A deeply nested relayout boundary can run after the overlay. Only
+      // schedule the path ABOVE the tight boundary that owns the anchor.
+      // Flutter then skips that entire branch while its layout is clean.
+      final target = _target();
+      RenderObject? boundary = target?.parent;
+      while (boundary is RenderBox &&
+          boundary.hasSize &&
+          !boundary.constraints.isTight &&
+          boundary.depth >= depth) {
+        boundary = boundary.parent;
+      }
+      if (boundary != null && boundary.depth >= depth) {
+        RenderObject? node = boundary.parent;
+        while (node != null && node.depth >= depth) {
+          node.markNeedsLayout();
+          node = node.parent;
+        }
+        node?.markNeedsLayout();
+      }
       markNeedsLayout();
     }, scheduleNewFrame: false);
   }
@@ -1931,23 +1963,29 @@ class _RenderAnchorFollower extends RenderProxyBox {
   @override
   void performLayout() {
     final layout = child as PopoverLayoutRender?;
-    final next = projectedSize();
-    if (layout != null &&
-        layout._usesAnchorSize &&
-        next != null &&
-        layout._anchorSize != next) {
-      invokeLayoutCallback<BoxConstraints>((_) => layout.markNeedsLayout());
+    if (layout != null && layout._usesAnchorSize) {
+      // A layout callback can inspect a different branch's paint transform
+      // after this frame's widget updates, including size-based alignment.
+      invokeLayoutCallback<BoxConstraints>((_) {
+        geometry = _layoutGeometry(layout._anchorAlignment);
+        if (geometry != null && layout._anchorSize != geometry!.size) {
+          layout.markNeedsLayout();
+        }
+      });
+      watchSize();
+    } else {
+      geometry = null;
     }
     super.performLayout();
-    if (layout != null && layout._usesAnchorSize) watchSize();
   }
 
-  // Overlay entries are separate relayout boundaries. A deeply nested
-  // target can otherwise run after the overlay. Schedule its branch first,
-  // stopping at the first shallower boundary. Cache the target, not its
-  // ancestry, as the target may move under a GlobalKey.
-  void prepareAnchorLayout() {
-    if (_leader?.attached != true || _leader?.link != link) {
+  RenderBox? _target() {
+    // Inactive elements can remain mounted until after composition. Only
+    // consult the box captured by the state after the previous frame.
+    if (link == null) return anchor?.attached == true ? anchor : null;
+    if (_leader?.attached != true ||
+        _leader?.link != link ||
+        _leader?.owner != owner) {
       _leader = null;
       void find(RenderObject node) {
         if (_leader != null || identical(node, this)) return;
@@ -1961,21 +1999,7 @@ class _RenderAnchorFollower extends RenderProxyBox {
       final root = owner?.rootNode;
       if (root != null) find(root);
     }
-    // Reading an unrelated render object's transform during performLayout
-    // can access sizes outside their permitted layout scope.
-    _transform = _leader?.getTransformTo(this);
-    RenderObject? node = _leader?.parent;
-    // Leave clean proxy chains alone. Re-enter the containing layout branch
-    // first and let Flutter skip descendants whose constraints are unchanged.
-    while (node is RenderProxyBox || node is RenderShiftedBox) {
-      node = node!.parent;
-    }
-    if (node == null || node.depth < depth) return;
-    while (node != null && node.depth >= depth) {
-      node.markNeedsLayout();
-      node = node.parent;
-    }
-    node?.markNeedsLayout();
+    return _leader;
   }
 
   @override
@@ -1984,7 +2008,7 @@ class _RenderAnchorFollower extends RenderProxyBox {
     if (id != null) WidgetsBinding.instance.cancelFrameCallbackWithId(id);
     _layoutCallback = null;
     _leader = null;
-    _transform = null;
+    geometry = null;
     super.detach();
   }
 
@@ -1993,9 +2017,11 @@ class _RenderAnchorFollower extends RenderProxyBox {
 
   Offset _translation() {
     final layout = child! as PopoverLayoutRender;
-    final anchor = _leaderGeometry(link, layout._anchorAlignment, this);
-    if (anchor == null) return Offset.zero;
-    final placed = layout._place(anchor.point, anchor.size, anchor);
+    final measured = link == null
+        ? _layoutGeometry(layout._anchorAlignment)
+        : _leaderGeometry(link!, layout._anchorAlignment, this);
+    if (measured == null) return Offset.zero;
+    final placed = layout._place(measured.point, measured.size, measured);
     final original = (layout.child!.parentData as BoxParentData).offset;
     return placed.$1 - original;
   }
