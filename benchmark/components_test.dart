@@ -18,6 +18,7 @@ void main() {
     final count = baseline['samples'] as int;
     final metrics = <String, int>{};
     final readings = <String, List<int>>{};
+    final deviations = <String, int>{};
     void measure(String name, void Function() batch) {
       for (var i = 0; i < warmup; i++) {
         batch();
@@ -30,6 +31,7 @@ void main() {
       final series = SampleSeries(samples, count: count);
       readings[name] = series.samples;
       metrics[name] = series.median;
+      deviations[name] = series.medianAbsoluteDeviation;
     }
 
     const cols = 10;
@@ -111,6 +113,7 @@ void main() {
       'environment': Platform.version,
       'median_us': metrics,
       'samples_us': readings,
+      'mad_us': deviations,
       'relative_to_reference': ratios,
     };
 

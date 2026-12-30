@@ -21,14 +21,21 @@ class SampleSeries {
     if (ordered.first <= 0) {
       throw StateError('Nonpositive benchmark measurement');
     }
-    return SampleSeries._(samples, ordered[count ~/ 2]);
+    final median = ordered[count ~/ 2];
+    final deviations = [for (final sample in samples) (sample - median).abs()]
+      ..sort();
+    return SampleSeries._(samples, median, deviations[count ~/ 2]);
   }
 
-  const SampleSeries._(this.samples, this.median);
+  const SampleSeries._(this.samples, this.median, this.medianAbsoluteDeviation);
 
   /// Measured durations in microseconds.
   final List<int> samples;
 
   /// The middle value of the measured durations in microseconds.
   final int median;
+
+  /// Typical deviation in microseconds. A single slow sample does not
+  /// dominate this statistic. Zero is valid when most samples coincide.
+  final int medianAbsoluteDeviation;
 }
