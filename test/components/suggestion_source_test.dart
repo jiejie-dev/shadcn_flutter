@@ -4,6 +4,70 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
+  for (final pending in [false, true]) {
+    testWidgets('keyed source survives 20 rebuilds, pending $pending', (
+      t,
+    ) async {
+      final phase = ValueNotifier(0);
+      addTearDown(phase.dispose);
+      final old = Completer<Iterable<String>>();
+      final next = Completer<Iterable<String>>();
+      final calls = <int>[];
+      await t.pumpWidget(
+        ShadcnApp(
+          home: ValueListenableBuilder<int>(
+            valueListenable: phase,
+            builder: (_, n, _) => Column(
+              children: [
+                Text('frame $n'),
+                TextField(
+                  features: [
+                    InputAutoCompleteFeature.withSource(
+                      sourceKey: n < 21
+                          ? 'first'
+                          : n == 21
+                          ? 'second'
+                          : null,
+                      child: const SizedBox(),
+                      querySuggestions: (s) {
+                        calls.add(n);
+                        if (n < 21) return pending ? old.future : ['apple'];
+                        if (n == 21) return next.future;
+                        return ['grape'];
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(EditableText).first, 'a');
+      await t.pumpAndSettle();
+      for (var i = 1; i <= 20; i++) {
+        phase.value = i;
+        await t.pumpAndSettle();
+      }
+      expect(calls, [0]);
+      if (pending) {
+        old.complete(['apple']);
+        await t.pumpAndSettle();
+      }
+      expect(find.text('apple'), findsOneWidget);
+      for (final i in [21, 22]) {
+        phase.value = i;
+        await t.pumpAndSettle();
+      }
+      next.complete(['obsolete']);
+      await t.pumpAndSettle();
+      expect(calls, [0, 21, 22]);
+      expect(find.text('grape'), findsOneWidget);
+      expect(find.text('obsolete'), findsNothing);
+    });
+  }
+
   for (final mode in [
     'switch',
     'pending',

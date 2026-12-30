@@ -539,8 +539,43 @@ class InputAutoCompleteFeature extends InputFeature {
     this.mode = AutoCompleteMode.replaceWord,
   });
 
+  /// Identifies the suggestion source independently of the callback.
+  ///
+  /// Equal non-null [sourceKey] values retain active and pending suggestions
+  /// across callback rebuilds. Change the key when the source changes. Use
+  /// null to compare callbacks instead, as in [InputFeature.autoComplete].
+  const factory InputAutoCompleteFeature.withSource({
+    required Object? sourceKey,
+    required SuggestionBuilder querySuggestions,
+    required Widget child,
+    InputFeatureVisibility visibility,
+    bool skipFocusTraversal,
+    BoxConstraints? popoverConstraints,
+    PopoverConstraint? popoverWidthConstraint,
+    AlignmentDirectional? popoverAnchorAlignment,
+    AlignmentDirectional? popoverAlignment,
+    AutoCompleteMode mode,
+  }) = _KeyedAutoCompleteFeature;
+
   @override
   InputFeatureState createState() => _AutoCompleteFeatureState();
+}
+
+class _KeyedAutoCompleteFeature extends InputAutoCompleteFeature {
+  const _KeyedAutoCompleteFeature({
+    required this.sourceKey,
+    required super.querySuggestions,
+    required super.child,
+    super.visibility,
+    super.skipFocusTraversal,
+    super.popoverConstraints,
+    super.popoverWidthConstraint,
+    super.popoverAnchorAlignment,
+    super.popoverAlignment,
+    super.mode,
+  });
+
+  final Object? sourceKey;
 }
 
 class _AutoCompleteFeatureState
@@ -571,13 +606,23 @@ class _AutoCompleteFeatureState
 
   bool get _editable => input.enabled && !input.readOnly;
 
+  bool _sameSource(InputAutoCompleteFeature previous) {
+    final current = feature;
+    if (previous is _KeyedAutoCompleteFeature &&
+        current is _KeyedAutoCompleteFeature) {
+      if (previous.sourceKey != current.sourceKey) return false;
+      if (current.sourceKey != null) return true;
+    }
+    return previous.querySuggestions == current.querySuggestions;
+  }
+
   @override
   void didFeatureUpdate(InputFeature oldFeature) {
     super.didFeatureUpdate(oldFeature);
     if (!_editable || !identical(_source, controller)) {
       _session.clear();
     } else if (oldFeature is InputAutoCompleteFeature &&
-        oldFeature.querySuggestions != feature.querySuggestions) {
+        !_sameSource(oldFeature)) {
       final text = controller.text;
       _session.refresh(() => _query(text, refreshing: true));
     }
@@ -588,14 +633,15 @@ class _AutoCompleteFeatureState
 
   void _query(String text, {bool refreshing = false}) {
     final source = controller;
-    final query = feature.querySuggestions;
+    final request = feature;
+    final query = request.querySuggestions;
     bool current() =>
         attached &&
         _editable &&
         identical(source, controller) &&
         source.text == text &&
         !_composing(source.value) &&
-        feature.querySuggestions == query;
+        _sameSource(request);
     if (_session.accepting || !current()) return;
     _session.query(() => query(text), current, refreshing: refreshing);
   }

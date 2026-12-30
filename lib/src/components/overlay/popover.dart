@@ -52,6 +52,7 @@ class PopoverOverlayHandler extends OverlayHandler {
     final data = Data.capture(from: context, to: overlay.context);
 
     final anchored = position == null;
+    _AnchorGeometry? initial;
     var anchorSize = layerLink?.leaderSize ?? anchorBoxSize(context);
     if (position == null && anchorSize != null) {
       final box = context.findRenderObject();
@@ -62,10 +63,9 @@ class PopoverOverlayHandler extends OverlayHandler {
         );
         position = surface is RenderBox ? surface.globalToLocal(point) : point;
         if (surface is RenderBox && layerLink == null) {
-          anchorSize = _projectSize(
-            anchorSize,
-            (p) => surface.globalToLocal(box.localToGlobal(p)),
-          );
+          initial = _projectAnchor(
+              anchorSize, resolvedAnchorAlignment, box.getTransformTo(surface));
+          anchorSize = initial?.size ?? anchorSize;
         }
       }
     }
@@ -152,7 +152,10 @@ class PopoverOverlayHandler extends OverlayHandler {
                           onImmediateClose: popoverEntry.remove,
                           onCloseWithResult: (value) => close(value as T?),
                         );
-                        return popoverAnchor;
+                        return initial == null
+                            ? popoverAnchor
+                            : _AnchorScope(
+                                geometry: initial, child: popoverAnchor);
                       }),
                 );
               }),
@@ -337,6 +340,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
   late PopoverConstraint _heightConstraint;
   late EdgeInsetsGeometry? _margin;
   Size? _anchorSize;
+  _AnchorGeometry? _geometry;
   late bool _follow;
   late bool _allowInvertHorizontal;
   late bool _allowInvertVertical;
@@ -364,6 +368,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
     _position = widget.position;
     _alignment = widget.alignment;
     _anchorSize = widget.anchorSize;
+    _geometry = _AnchorScope.of(context);
     _anchorAlignment = widget.anchorAlignment;
     _widthConstraint = widget.widthConstraint;
     _heightConstraint = widget.heightConstraint;
@@ -611,8 +616,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
       }
       _trackAnchor();
       final alignment = _anchorAlignment.optionallyResolve(context);
-      final Size size;
-      final Offset newPos;
+      final _AnchorGeometry? geometry;
       if (link != null) {
         if (!_follow && _linkMeasured) return;
         final measured = link.leaderSize;
@@ -620,10 +624,8 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
         if (measured == null || overlay is! RenderBox || !overlay.hasSize) {
           return;
         }
-        final anchor = _leaderGeometry(link, alignment, overlay);
-        if (anchor == null) return;
-        size = anchor.$2;
-        newPos = anchor.$1;
+        geometry = _leaderGeometry(link, alignment, overlay);
+        if (geometry == null) return;
         _linkMeasured = true;
       } else {
         if (!_follow) return;
@@ -631,17 +633,19 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
         if (box is! RenderBox || !box.attached || !box.hasSize) return;
         final surface = context.findRenderObject();
         if (surface is! RenderBox || !surface.hasSize) return;
-        Offset project(Offset p) => surface.globalToLocal(box.localToGlobal(p));
-        newPos = project(alignment.alongSize(box.size));
-        size = _projectSize(box.size, project);
-        if (!newPos.isFinite) return;
+        geometry =
+            _projectAnchor(box.size, alignment, box.getTransformTo(surface));
+        if (geometry == null) return;
       }
-      if (_position != newPos || _anchorSize != size) {
+      final point = geometry.point, projectedSize = geometry.size;
+      final moved = _position != point || _anchorSize != projectedSize;
+      if (moved || _geometry != geometry) {
         setState(() {
-          _anchorSize = size;
-          _position = newPos;
+          _geometry = geometry;
+          _anchorSize = projectedSize;
+          _position = point;
         });
-        if (_follow) widget.onTickFollow?.call(this);
+        if (_follow && moved) widget.onTickFollow?.call(this);
       }
     });
   }
@@ -690,7 +694,7 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget>
               );
               final link = _layerLink;
               return link == null || !_follow
-                  ? layout
+                  ? _AnchorScope(geometry: _geometry, child: layout)
                   : _AnchorFollower(link: link, child: layout);
             },
             child: FadeTransition(
@@ -1420,13 +1424,15 @@ class PopoverLayout extends SingleChildRenderObjectWidget {
       filterQuality: filterQuality,
       allowInvertHorizontal: allowInvertHorizontal,
       allowInvertVertical: allowInvertVertical,
-    );
+    ).._geometry = _AnchorScope.of(context);
   }
 
   @override
   void updateRenderObject(
       BuildContext context, covariant PopoverLayoutRender renderObject) {
-    bool hasChanged = false;
+    final geometry = _AnchorScope.of(context);
+    bool hasChanged = renderObject._geometry != geometry;
+    renderObject._geometry = geometry;
     if (renderObject._alignment != alignment) {
       renderObject._alignment = alignment;
       hasChanged = true;
@@ -1491,6 +1497,7 @@ class PopoverLayout extends SingleChildRenderObjectWidget {
 /// relative to an anchor with automatic constraint adjustments and inversion
 /// when the popover would overflow the viewport.
 class PopoverLayoutRender extends RenderShiftedBox {
+  _AnchorGeometry? _geometry;
   Alignment _alignment;
   Alignment _anchorAlignment;
   Offset? _position;
@@ -1696,25 +1703,28 @@ class PopoverLayoutRender extends RenderShiftedBox {
     );
   }
 
-  @override
-  void performLayout() {
+  bool get _usesAnchorSize {
     const sized = {
       PopoverConstraint.anchorFixedSize,
       PopoverConstraint.anchorMinSize,
       PopoverConstraint.anchorMaxSize,
     };
+    return sized.contains(_widthConstraint) ||
+        sized.contains(_heightConstraint);
+  }
+
+  @override
+  void performLayout() {
     final follower = parent;
-    if (follower is _RenderAnchorFollower &&
-        (sized.contains(_widthConstraint) ||
-            sized.contains(_heightConstraint))) {
+    if (follower is _RenderAnchorFollower && _usesAnchorSize) {
       // The leader publishes its size during layout, before this overlay.
       // Participate in the next requested frame without driving idle frames.
-      _anchorSize = follower.link.leaderSize ?? _anchorSize;
+      _anchorSize = follower.projectedSize() ?? _anchorSize;
       follower.watchSize();
     }
     child!.layout(getConstraintsForChild(constraints), parentUsesSize: true);
     size = constraints.biggest;
-    final placement = _place(_position, _anchorSize);
+    final placement = _place(_position, _anchorSize, _geometry);
     _invertX = placement.$2;
     _invertY = placement.$3;
     (child!.parentData as BoxParentData).offset = placement.$1;
@@ -1722,51 +1732,49 @@ class PopoverLayoutRender extends RenderShiftedBox {
 
   // The compositor and layout must apply exactly the same inversion, gap
   // and viewport rules. Never mutate parent data during composition.
-  (Offset, bool, bool) _place(Offset? position, Size? anchorSize) {
+  (Offset, bool, bool) _place(
+      Offset? position, Size? anchorSize, _AnchorGeometry? geometry) {
     final childSize = child!.size;
-    double offsetX = _offset?.dx ?? 0;
-    double offsetY = _offset?.dy ?? 0;
-    var invertX = false, invertY = false;
-    position ??= Offset(
-      size.width / 2 + size.width / 2 * _anchorAlignment.x,
-      size.height / 2 + size.height / 2 * _anchorAlignment.y,
-    );
-    double x = position.dx -
-        childSize.width / 2 -
-        (childSize.width / 2 * _alignment.x);
-    double y = position.dy -
-        childSize.height / 2 -
-        (childSize.height / 2 * _alignment.y);
-    // Account for the requested gap before testing the viewport. When the
-    // popup flips, its gap flips with it and is clamped with the popup.
-    double left = x + offsetX - _margin.left;
-    double top = y + offsetY - _margin.top;
-    double right = x + offsetX + childSize.width + _margin.right;
-    double bottom = y + offsetY + childSize.height + _margin.bottom;
-    if ((left < 0 || right > size.width) && _allowInvertHorizontal) {
-      x = position.dx -
-          childSize.width / 2 -
-          (childSize.width / 2 * -_alignment.x);
-      if (anchorSize != null) {
-        x -= anchorSize.width * _anchorAlignment.x;
-      }
-      offsetX *= -1;
-      left = x + offsetX - _margin.left;
-      right = x + offsetX + childSize.width + _margin.right;
-      invertX = true;
+    final gap = _offset ?? Offset.zero;
+    position ??= _anchorAlignment.alongSize(size);
+    final start = position - _alignment.alongSize(childSize) + gap;
+    final invertX = _allowInvertHorizontal &&
+        (start.dx < _margin.left ||
+            start.dx + childSize.width + _margin.right > size.width);
+    final invertY = _allowInvertVertical &&
+        (start.dy < _margin.top ||
+            start.dy + childSize.height + _margin.bottom > size.height);
+
+    // Flipping in local space preserves signed axes and cross-axis motion
+    // under rotation, shear and reflection. Explicit offsets have no anchor.
+    final Offset point;
+    if (geometry != null && geometry.point == position) {
+      point = switch ((invertX, invertY)) {
+        (true, true) => geometry.both,
+        (true, false) => geometry.horizontal,
+        (false, true) => geometry.vertical,
+        _ => position,
+      };
+    } else {
+      point = position -
+          Offset(
+            invertX ? (anchorSize?.width ?? 0) * _anchorAlignment.x : 0,
+            invertY ? (anchorSize?.height ?? 0) * _anchorAlignment.y : 0,
+          );
     }
-    if ((top < 0 || bottom > size.height) && _allowInvertVertical) {
-      y = position.dy -
-          childSize.height / 2 -
-          (childSize.height / 2 * -_alignment.y);
-      if (anchorSize != null) {
-        y -= anchorSize.height * _anchorAlignment.y;
-      }
-      offsetY *= -1;
-      top = y + offsetY - _margin.top;
-      bottom = y + offsetY + childSize.height + _margin.bottom;
-      invertY = true;
-    }
+    final origin = point -
+        Alignment(
+          invertX ? -_alignment.x : _alignment.x,
+          invertY ? -_alignment.y : _alignment.y,
+        ).alongSize(childSize) +
+        Offset(
+          invertX ? -gap.dx : gap.dx,
+          invertY ? -gap.dy : gap.dy,
+        );
+    final left = origin.dx - _margin.left;
+    final right = origin.dx + childSize.width + _margin.right;
+    final top = origin.dy - _margin.top;
+    final bottom = origin.dy + childSize.height + _margin.bottom;
     final double dx = left < 0
         ? -left
         : right > size.width
@@ -1777,13 +1785,13 @@ class PopoverLayoutRender extends RenderShiftedBox {
         : bottom > size.height
             ? size.height - bottom
             : 0;
-    return (Offset(x + dx + offsetX, y + dy + offsetY), invertX, invertY);
+    return (origin + Offset(dx, dy), invertX, invertY);
   }
 }
 
 // Convert the leader's anchor to logical coordinates in the local overlay.
 // The root layer supplies the device pixel ratio and is intentionally omitted.
-(Offset, Size)? _leaderGeometry(
+_AnchorGeometry? _leaderGeometry(
   LayerLink link,
   Alignment alignment,
   RenderBox surface,
@@ -1801,20 +1809,57 @@ class PopoverLayoutRender extends RenderShiftedBox {
   for (var i = chain.length - 1; i >= 0; i--) {
     chain[i].applyTransform(i == 0 ? null : chain[i - 1], transform);
   }
-  Offset project(Offset p) =>
-      surface.globalToLocal(MatrixUtils.transformPoint(transform, p));
-  final local = project(alignment.alongSize(size));
-  return local.isFinite ? (local, _projectSize(size, project)) : null;
+  final local = Matrix4.tryInvert(surface.getTransformTo(null));
+  if (local == null) return null;
+  return _projectAnchor(size, alignment, local..multiply(transform));
 }
 
-// Inversion flips the attachment to the opposite edge. Measure the two
-// axes in the overlay coordinate space, including any ancestor scale.
-Size _projectSize(Size size, Offset Function(Offset) project) {
-  final origin = project(Offset.zero);
-  final width = project(Offset(size.width, 0)).dx - origin.dx;
-  final height = project(Offset(0, size.height)).dy - origin.dy;
-  if (!width.isFinite || !height.isFinite) return size;
-  return Size(width.abs(), height.abs());
+typedef _AnchorGeometry = ({
+  Size size,
+  Offset point,
+  Offset horizontal,
+  Offset vertical,
+  Offset both,
+});
+
+_AnchorGeometry? _projectAnchor(
+    Size size, Alignment alignment, Matrix4 transform) {
+  final bounds = MatrixUtils.transformRect(transform, Offset.zero & size);
+  if (!bounds.isFinite) return null;
+  Offset at(double x, double y) =>
+      MatrixUtils.transformPoint(transform, Alignment(x, y).alongSize(size));
+  final x = alignment.x, y = alignment.y;
+  final point = at(x, y), horizontal = at(-x, y);
+  final vertical = at(x, -y), both = at(-x, -y);
+  if (!point.isFinite ||
+      !horizontal.isFinite ||
+      !vertical.isFinite ||
+      !both.isFinite) {
+    return null;
+  }
+  return (
+    size: bounds.size,
+    point: point,
+    horizontal: horizontal,
+    vertical: vertical,
+    both: both
+  );
+}
+
+// Carry the initial (including frozen) and tracked projections privately.
+// Never leak the outer geometry to a nested, independently placed popup.
+class _AnchorScope extends InheritedWidget {
+  const _AnchorScope({required this.geometry, required super.child});
+  final _AnchorGeometry? geometry;
+
+  static _AnchorGeometry? of(BuildContext context) {
+    final scope = context.getInheritedWidgetOfExactType<_AnchorScope>();
+    return identical(scope?.child, context.widget) ? scope?.geometry : null;
+  }
+
+  @override
+  bool updateShouldNotify(_AnchorScope oldWidget) =>
+      geometry != oldWidget.geometry;
 }
 
 class _AnchorFollower extends SingleChildRenderObjectWidget {
@@ -1838,17 +1883,42 @@ class _AnchorFollower extends SingleChildRenderObjectWidget {
 }
 
 class _RenderAnchorFollower extends RenderProxyBox {
-  _RenderAnchorFollower(this.link);
-  LayerLink link;
+  _RenderAnchorFollower(this._link);
+  LayerLink _link;
+
+  LayerLink get link => _link;
+  set link(LayerLink value) {
+    if (value == _link) return;
+    _link = value;
+    _leader = null;
+    _transform = null;
+    markNeedsLayout();
+    markNeedsPaint();
+  }
+
   RenderLeaderLayer? _leader;
   int? _layoutCallback;
+
+  Size? projectedSize() {
+    final size = link.leaderSize;
+    final transform = _transform;
+    if (size == null || transform == null) return null;
+    final bounds = MatrixUtils.transformRect(transform, Offset.zero & size);
+    return bounds.isFinite ? bounds.size : null;
+  }
+
+  Matrix4? _transform;
 
   void watchSize() {
     _layoutCallback ??= WidgetsBinding.instance.scheduleFrameCallback((_) {
       _layoutCallback = null;
-      if (!attached || child == null) return;
+      if (!attached ||
+          child == null ||
+          !(child! as PopoverLayoutRender)._usesAnchorSize) {
+        return;
+      }
       prepareAnchorLayout();
-      child!.markNeedsLayout();
+      markNeedsLayout();
     }, scheduleNewFrame: false);
   }
 
@@ -1856,6 +1926,20 @@ class _RenderAnchorFollower extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     child?.markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final layout = child as PopoverLayoutRender?;
+    final next = projectedSize();
+    if (layout != null &&
+        layout._usesAnchorSize &&
+        next != null &&
+        layout._anchorSize != next) {
+      invokeLayoutCallback<BoxConstraints>((_) => layout.markNeedsLayout());
+    }
+    super.performLayout();
+    if (layout != null && layout._usesAnchorSize) watchSize();
   }
 
   // Overlay entries are separate relayout boundaries. A deeply nested
@@ -1877,7 +1961,15 @@ class _RenderAnchorFollower extends RenderProxyBox {
       final root = owner?.rootNode;
       if (root != null) find(root);
     }
-    RenderObject? node = _leader;
+    // Reading an unrelated render object's transform during performLayout
+    // can access sizes outside their permitted layout scope.
+    _transform = _leader?.getTransformTo(this);
+    RenderObject? node = _leader?.parent;
+    // Leave clean proxy chains alone. Re-enter the containing layout branch
+    // first and let Flutter skip descendants whose constraints are unchanged.
+    while (node is RenderProxyBox || node is RenderShiftedBox) {
+      node = node!.parent;
+    }
     if (node == null || node.depth < depth) return;
     while (node != null && node.depth >= depth) {
       node.markNeedsLayout();
@@ -1892,6 +1984,7 @@ class _RenderAnchorFollower extends RenderProxyBox {
     if (id != null) WidgetsBinding.instance.cancelFrameCallbackWithId(id);
     _layoutCallback = null;
     _leader = null;
+    _transform = null;
     super.detach();
   }
 
@@ -1902,7 +1995,7 @@ class _RenderAnchorFollower extends RenderProxyBox {
     final layout = child! as PopoverLayoutRender;
     final anchor = _leaderGeometry(link, layout._anchorAlignment, this);
     if (anchor == null) return Offset.zero;
-    final placed = layout._place(anchor.$1, anchor.$2);
+    final placed = layout._place(anchor.point, anchor.size, anchor);
     final original = (layout.child!.parentData as BoxParentData).offset;
     return placed.$1 - original;
   }
