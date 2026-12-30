@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'sample_series.dart';
+
 void main() {
   testWidgets('component CPU baselines', (t) async {
     final baseline =
@@ -15,7 +17,8 @@ void main() {
     final warmup = baseline['warmup'] as int;
     final count = baseline['samples'] as int;
     final metrics = <String, int>{};
-    int measure(String name, void Function() batch) {
+    final readings = <String, List<int>>{};
+    void measure(String name, void Function() batch) {
       for (var i = 0; i < warmup; i++) {
         batch();
       }
@@ -23,8 +26,10 @@ void main() {
         final clock = Stopwatch()..start();
         batch();
         return clock.elapsedMicroseconds;
-      })..sort();
-      return metrics[name] = samples[count ~/ 2];
+      });
+      final series = SampleSeries(samples, count: count);
+      readings[name] = series.samples;
+      metrics[name] = series.median;
     }
 
     const cols = 10;
@@ -105,11 +110,11 @@ void main() {
     final data = {
       'environment': Platform.version,
       'median_us': metrics,
+      'samples_us': readings,
       'relative_to_reference': ratios,
     };
 
-    // ignore: avoid_print
-    print('SHADCN_BENCHMARK ${jsonEncode(data)}');
+    stdout.writeln('SHADCN_BENCHMARK ${jsonEncode(data)}');
     if (const bool.fromEnvironment('SHADCN_SAME_MACHINE')) {
       for (final m in ratios.entries) {
         expect(m.value, lessThanOrEqualTo(1.5), reason: m.key);

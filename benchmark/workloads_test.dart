@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import 'anchor_workload.dart';
+import 'sample_series.dart';
 
 class _Field extends StatefulWidget {
   const _Field();
@@ -486,16 +487,18 @@ void main() {
         }
       }
       final medians = <String, int>{};
+      final readings = <String, List<int>>{};
       for (final entry in samples.entries) {
-        final values = entry.value.skip(warmup).toList()..sort();
-        medians[entry.key] = values[values.length ~/ 2];
+        final series = SampleSeries(entry.value, warmup: warmup, count: count);
+        readings[entry.key] = series.samples;
+        medians[entry.key] = series.median;
       }
       expect(medians.keys, unorderedEquals(reference.keys));
       final ratios = {
         for (final m in medians.entries) m.key: m.value / reference[m.key]!,
       };
       stdout.writeln(
-        'SHADCN_WORKLOADS ${jsonEncode({'median_us': medians, 'relative_to_reference': ratios, 'environment': Platform.version})}',
+        'SHADCN_WORKLOADS ${jsonEncode({'median_us': medians, 'samples_us': readings, 'relative_to_reference': ratios, 'environment': Platform.version})}',
       );
       // Compare growth for a 5x increase, not absolute CI runner speed.
       for (final phase in ['mount', 'dependents', 'dispose']) {
