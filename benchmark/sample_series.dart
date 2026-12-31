@@ -24,10 +24,19 @@ class SampleSeries {
     final median = ordered[count ~/ 2];
     final deviations = [for (final sample in samples) (sample - median).abs()]
       ..sort();
-    return SampleSeries._(samples, median, deviations[count ~/ 2]);
+    // Nearest ranks ceil(n/4) and ceil(3n/4), with zero-based indices.
+    // For odd n the indices are symmetric about the median.
+    final lower = count ~/ 4;
+    final iqr = ordered[count - 1 - lower] - ordered[lower];
+    return SampleSeries._(samples, median, deviations[count ~/ 2], iqr);
   }
 
-  const SampleSeries._(this.samples, this.median, this.medianAbsoluteDeviation);
+  const SampleSeries._(
+    this.samples,
+    this.median,
+    this.medianAbsoluteDeviation,
+    this.interquartileRange,
+  );
 
   /// Measured durations in microseconds.
   final List<int> samples;
@@ -38,4 +47,8 @@ class SampleSeries {
   /// Typical deviation in microseconds. A single slow sample does not
   /// dominate this statistic. Zero is valid when most samples coincide.
   final int medianAbsoluteDeviation;
+
+  /// Difference between the 75th and 25th percentile in microseconds.
+  /// Captures asymmetric variation even when repeated values make MAD zero.
+  final int interquartileRange;
 }

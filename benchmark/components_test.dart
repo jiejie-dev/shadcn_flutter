@@ -19,6 +19,7 @@ void main() {
     final metrics = <String, int>{};
     final readings = <String, List<int>>{};
     final deviations = <String, int>{};
+    final spreads = <String, int>{};
     void measure(String name, void Function() batch) {
       for (var i = 0; i < warmup; i++) {
         batch();
@@ -32,6 +33,7 @@ void main() {
       readings[name] = series.samples;
       metrics[name] = series.median;
       deviations[name] = series.medianAbsoluteDeviation;
+      spreads[name] = series.interquartileRange;
     }
 
     const cols = 10;
@@ -114,6 +116,7 @@ void main() {
       'median_us': metrics,
       'samples_us': readings,
       'mad_us': deviations,
+      'iqr_us': spreads,
       'relative_to_reference': ratios,
     };
 

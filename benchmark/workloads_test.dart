@@ -513,19 +513,27 @@ void main() {
       final medians = <String, int>{};
       final readings = <String, List<int>>{};
       final deviations = <String, int>{};
+      final spreads = <String, int>{};
       for (final entry in samples.entries) {
         final series = SampleSeries(entry.value, warmup: warmup, count: count);
         readings[entry.key] = series.samples;
         medians[entry.key] = series.median;
         deviations[entry.key] = series.medianAbsoluteDeviation;
+        spreads[entry.key] = series.interquartileRange;
       }
       expect(medians.keys, unorderedEquals(reference.keys));
       final ratios = {
         for (final m in medians.entries) m.key: m.value / reference[m.key]!,
       };
-      stdout.writeln(
-        'SHADCN_WORKLOADS ${jsonEncode({'median_us': medians, 'samples_us': readings, 'mad_us': deviations, 'relative_to_reference': ratios, 'environment': Platform.version})}',
-      );
+      final data = {
+        'environment': Platform.version,
+        'median_us': medians,
+        'samples_us': readings,
+        'mad_us': deviations,
+        'iqr_us': spreads,
+        'relative_to_reference': ratios,
+      };
+      stdout.writeln('SHADCN_WORKLOADS ${jsonEncode(data)}');
       // Compare growth for a 5x increase, not absolute CI runner speed.
       for (final phase in ['mount', 'dependents', 'dispose']) {
         expect(
